@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // The unit suite mocks NuxtLink and the router (ADR-0008); this is where the real ones run.
 // Active state is published as `aria-current="page"` on leaf links; parents render as
@@ -10,7 +11,7 @@ function nav(page: import("@playwright/test").Page) {
 }
 
 test("clicking a nav item navigates and moves the active marker", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   const dashboard = nav(page).getByRole("link", { name: "Dashboard" });
   const forms = nav(page).getByRole("link", { name: "Forms" });
@@ -30,7 +31,7 @@ test("clicking a nav item navigates and moves the active marker", async ({ page 
 test("deep-linking a child route auto-expands its parent and lights the child", async ({ page }) => {
   // This is ADR-0016 ("resolves its active item once") under a real router, and the reason
   // playground/app/pages/[...slug].vue exists.
-  await page.goto("/leagues/mine");
+  await gotoHydrated(page, "/leagues/mine");
 
   const leagues = nav(page).getByRole("button", { name: /Leagues/ });
   await expect(leagues).toHaveAttribute("aria-expanded", "true");
@@ -41,7 +42,7 @@ test("deep-linking a child route auto-expands its parent and lights the child", 
 });
 
 test("browser back/forward moves the active marker without reloading", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
   await nav(page).getByRole("link", { name: "Forms" }).click();
   await expect(page).toHaveURL("/forms");
 
@@ -55,7 +56,7 @@ test("browser back/forward moves the active marker without reloading", async ({ 
 });
 
 test("a disabled item is not a link and does not navigate", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   // "Tools" is disabled: it renders as a <span>, so it has no link role at all.
   await expect(nav(page).getByRole("link", { name: "Tools" })).toHaveCount(0);
@@ -67,7 +68,7 @@ test("a disabled item is not a link and does not navigate", async ({ page }) => 
 });
 
 test("the sidebar stays usable when collapsed", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   await page.getByRole("button", { name: "Toggle sidebar" }).click();
 
@@ -77,7 +78,7 @@ test("the sidebar stays usable when collapsed", async ({ page }) => {
 });
 
 test("items render their auto-imported icons and badges", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   // The lucide icon is the auto-import the unit tests stub via test/icons.ts.
   await expect(nav(page).getByRole("link", { name: "Dashboard" }).locator("svg")).toHaveCount(1);
@@ -87,7 +88,7 @@ test("items render their auto-imported icons and badges", async ({ page }) => {
 });
 
 test("a focused nav link activates on Enter", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   const forms = nav(page).getByRole("link", { name: "Forms" });
   await forms.focus();
