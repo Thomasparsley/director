@@ -10,12 +10,16 @@ import { ref } from "vue";
  * Each `useCookie()` call returns an INDEPENDENT ref seeded from `cookieSeeds` — this
  * mirrors real Nuxt, where two `useCookie` refs for the same name do not sync. The
  * store must therefore share a single ref per cookie internally (bug B4 upstream).
+ * `refreshCookie(name)` re-reads the seed into every ref of that name, as real Nuxt
+ * re-reads `document.cookie` — so a test can play the server (or another tab) writing
+ * a cookie by changing the seed and then letting the code under test re-read it.
  */
 let app: Record<string, unknown> = {};
 let states = new Map<string, Ref<unknown>>();
 let appConfig: Record<string, unknown> = {};
+let cookieRefs = new Map<string, Ref<unknown>[]>();
 
-export const cookieSeeds: Record<string, string | boolean | undefined> = {};
+export const cookieSeeds: Record<string, string | number | boolean | undefined> = {};
 export const cookieCalls = { count: 0 };
 
 /** Reset the fake Nuxt app between tests; pass the app config the test wants to see. */
@@ -23,6 +27,7 @@ export function resetNuxtAppStub(config: Record<string, unknown> = {}): void {
   app = {};
   states = new Map();
   appConfig = config;
+  cookieRefs = new Map();
   for (const key of Object.keys(cookieSeeds)) {
     delete cookieSeeds[key];
   }
@@ -49,10 +54,16 @@ export function useState<T>(key: string, init?: () => T): Ref<T> {
 
 export function useCookie<T>(name: string, _opts?: unknown): Ref<T | undefined> {
   cookieCalls.count++;
-  return ref(cookieSeeds[name]) as Ref<T | undefined>;
+  const cookie = ref(cookieSeeds[name]) as Ref<unknown>;
+  cookieRefs.set(name, [...(cookieRefs.get(name) ?? []), cookie]);
+  return cookie as Ref<T | undefined>;
 }
 
-export function refreshCookie(_name: string): void {}
+export function refreshCookie(name: string): void {
+  for (const cookie of cookieRefs.get(name) ?? []) {
+    cookie.value = cookieSeeds[name];
+  }
+}
 
 export function useRequestEvent(): undefined {
   return undefined;

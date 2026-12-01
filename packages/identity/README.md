@@ -71,7 +71,7 @@ Your `api` factory must return an object with these four operations (see
 
 A backend that follows the default REST contract (`/login`, `/token-refresh`,
 `/logout`; httpOnly tokens plus JS-readable `has_acc_tkn` / `has_rfrsh_tkn` marker
-cookies) gets the first three for free from `makeIdentityApiClient` — spread it as
+cookies, and optionally an `acc_tkn_exp` expiry cookie — see below) gets the first three for free from `makeIdentityApiClient` — spread it as
 above. A backend with a different shape implements the interface from scratch; the
 session state machine only ever calls these four operations.
 
@@ -91,8 +91,12 @@ identity: {
   // idleAfterMs, keepAliveCountdownMs, keepAliveSafetyMarginMs, requestTimeoutMs.
   timing: { idleAfterMs: 5 * 60_000 },
 
-  // Marker-cookie names, if the backend uses different ones.
-  cookies: { hasAccessToken: "has_acc_tkn", hasRefreshToken: "has_rfrsh_tkn" },
+  // JS-readable cookie names, if the backend uses different ones (these are the defaults).
+  cookies: {
+    hasAccessToken: "has_acc_tkn",
+    hasRefreshToken: "has_rfrsh_tkn",
+    accessTokenExpiry: "acc_tkn_exp", // the access token's expiry, epoch ms
+  },
 
   // Where permissions live on YOUR user shape (see "Permissions" below).
   permissions: {
@@ -184,6 +188,37 @@ resync trades the refresh cookie for a new access token first, and only a backen
 refuses the exchange ends the session — with `wake-recovery-failed` rather than
 `wake-expired`, so an app can tell the two apart. A network failure ends nothing: the
 session is left as it is and the next wake event tries again.
+
+### The expiry cookie
+
+The renewal timer needs the access token's expiry. A login or refresh body carries it
+(`refreshAfter`), but that lives in memory: after a reload the layer would not know it,
+and so would renew a few seconds after every page load — in every open tab. A backend
+that also sets a JS-readable (non-httpOnly) cookie holding the expiry as **epoch
+milliseconds** fixes that:
+
+```http
+Set-Cookie: acc_tkn_exp=1764600000000; Path=/; SameSite=Lax
+```
+
+- **Cookie first.** The session's effective expiry (what the renewal timer and the
+  keep-alive countdown run from) is the cookie's value whenever it parses, and the last
+  `refreshAfter` only when it does not. A page load with a live token therefore schedules
+  its renewal for `expiry - refreshLeadMs` instead of renewing at once.
+- **Re-read before renewing.** Right before a timer-driven refresh the layer re-reads the
+  cookie. If another tab already renewed — the cookie now shows a later expiry that is not
+  yet inside the lead window — this tab reschedules from it instead of rotating the token
+  a second time. A wake resync re-reads it too; only the keep-alive dialog's "stay
+  signed in" forces a refresh regardless.
+- **Missing or unparsable is harmless.** No cookie, an empty one, or anything other than
+  a positive whole number of milliseconds behaves exactly as a backend without the cookie
+  always has. `refreshLeadMs`, `refreshMinDelayMs` and the retry options apply unchanged.
+- **Logout and expiry clear it** along with the marker cookies, so a stale value cannot
+  outlive the token it described.
+
+The name defaults to `acc_tkn_exp`; set `cookies.accessTokenExpiry` if your backend uses
+another one. The value must be milliseconds, not seconds — a seconds value parses as a
+date in 1970, reads as long expired, and sends every wake through session recovery.
 
 ### Three states, not two
 

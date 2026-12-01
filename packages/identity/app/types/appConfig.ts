@@ -1,4 +1,4 @@
-import type { IdentityTimingConfig } from "../config";
+import type { IdentityCookieNames, IdentityTimingConfig } from "../config";
 import type { IdentityLogger } from "../utils/logger";
 import type { IdentityApi, IdentityChallengeApi } from "./identityApi";
 import type { IdentityPasskeyApi, PasskeyCeremony } from "./passkeyApi";
@@ -66,11 +66,8 @@ export interface IdentityAppConfig {
   /** Timing overrides, merged over `defaultIdentityTiming`. */
   timing?: Partial<IdentityTimingConfig>
 
-  /** Marker-cookie name overrides, merged over `defaultIdentityCookieNames`. */
-  cookies?: {
-    hasAccessToken?: string
-    hasRefreshToken?: string
-  }
+  /** Cookie name overrides, merged over `defaultIdentityCookieNames`. */
+  cookies?: Partial<IdentityCookieNames>
 
   /** How to read permissions off the app's user shape. */
   permissions?: IdentityPermissionsAdapter

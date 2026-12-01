@@ -49,6 +49,7 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
     getExpiryMs: () => store.expiresAtMs.value,
     hasToken: () => store.hasAccessToken.value,
     reloadCookie: () => store.reloadCookie(),
+    reloadExpiry: () => store.reloadExpiryCookie(),
     refresh: options.refresh,
     canRecoverSession: () => store.hasRefreshToken.value,
     recoverSession: options.recoverSession,
@@ -84,7 +85,8 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
   useEventListener(window, "online", () => lifecycle.resync());
   useEventListener(window, "pageshow", () => lifecycle.resync());
 
-  // Re-arm when login/refresh writes a new expiry.
+  // Re-arm when login/refresh writes a new expiry, or a re-read of the expiry cookie
+  // finds another tab's renewal.
   watch(() => store.expiresAtMs.value, () => lifecycle.reschedule());
 
   onScopeDispose(() => lifecycle.pause());

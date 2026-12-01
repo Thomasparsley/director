@@ -31,6 +31,12 @@ export interface TokenLifecycleDeps {
   hasToken: () => boolean
   /** Re-read the token cookie from the browser (catches server-deleted cookies). */
   reloadCookie: () => void
+  /**
+   * Re-read the shared expiry (the `acc_tkn_exp` cookie) right before a timer refresh, so
+   * `getExpiryMs` reflects a renewal another tab already made. Without it a due timer
+   * refreshes exactly as it did before the seam existed.
+   */
+  reloadExpiry?: () => void
   /** Renew the token. Resolves on success; rejects only on transient failure. */
   refresh: () => Promise<void>
   /**
@@ -84,8 +90,11 @@ export function createTokenLifecycle(deps: TokenLifecycleDeps) {
   const shouldRenew = deps.shouldRenew ?? (() => true);
   const onIdleRefreshDue = deps.onIdleRefreshDue ?? (() => {});
   const canRecoverSession = deps.canRecoverSession ?? (() => false);
+  const reloadExpiry = deps.reloadExpiry;
 
   let timer: unknown = null;
+  /** The expiry the armed timer was computed from; null when it was unknown. */
+  let armedForExpiry: number | null = null;
   let active = false;
   let inFlight: Promise<void> | null = null;
   let recovery: Promise<void> | null = null;
@@ -104,6 +113,7 @@ export function createTokenLifecycle(deps: TokenLifecycleDeps) {
     }
 
     const expiry = getExpiryMs();
+    armedForExpiry = expiry;
     const delay = expiry === null
       // Expiry unknown (e.g. just after a reload) — refresh soon to learn it.
       ? config.minDelayMs
@@ -116,9 +126,32 @@ export function createTokenLifecycle(deps: TokenLifecycleDeps) {
     timer = setTimer(onTimerDue, delay);
   }
 
+  /**
+   * Re-reads the shared expiry and answers whether it moved past the one this timer was
+   * armed for — far enough that renewal is no longer due. That is another tab having
+   * renewed the token in the meantime; refreshing again would only rotate it twice.
+   */
+  function renewedElsewhere(): boolean {
+    if (!reloadExpiry) {
+      return false;
+    }
+    reloadExpiry();
+    const latest = getExpiryMs();
+    return latest !== null
+      && (armedForExpiry === null || latest > armedForExpiry)
+      && !isWithinRefreshWindow(latest, now(), config.leadMs);
+  }
+
   function onTimerDue(): void {
     timer = null;
     if (!active || !hasToken()) {
+      return;
+    }
+    // Before the idle gate too: a token another tab renewed needs neither a refresh
+    // nor this tab's keep-alive dialog.
+    if (renewedElsewhere()) {
+      logger.debug("Access token already renewed elsewhere — rescheduling instead of refreshing");
+      schedule();
       return;
     }
     if (!shouldRenew()) {
