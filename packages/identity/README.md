@@ -250,6 +250,43 @@ If you build on the tier-0 pieces instead of the Nuxt wiring: `createCrossTabExc
 `runExclusive` is **not re-entrant**: no exchange may call another from inside the lock, or it
 queues behind itself and never settles.
 
+### 401 refusals
+
+By default every 401 from `/token-refresh` means "the session is dead": the session clears the
+markers and settles as `Expired(RefreshRejected)`. A backend that can say *why* it refused lets
+the layer tell that apart from "this request could not be matched", which a sibling tab's
+rotation or a browser that left the refresh cookie off the request can cause without any session
+having died. Opt in by naming the codes:
+
+```ts
+makeIdentityApiClient(baseUrl, {
+  refreshRefusals: {
+    stale: "refresh_token_stale",
+    missing: "refresh_token_missing",
+    // optional; the default reads a problem-details `code` member
+    readCode: body => (body as { code?: string } | null)?.code,
+  },
+});
+```
+
+| `RefreshErrorResults` | Means | Refresh path | Recovery path |
+| --- | --- | --- | --- |
+| `Unauthorized` | The session is dead (or the code is unknown, or `refreshRefusals` is not set). | Settles `Expired(RefreshRejected)` at once. | `Rejected` at once. |
+| `Stale` | The refresh cookie matched no session; nothing was deleted. | Retried once. A second `Stale` awaits `api.sendLogoutRequest()` inside the lock, then settles `Expired(RefreshRejected)`. | Retried once. A second `Stale` logs out inside the lock, clears the cookies and returns `Rejected`. |
+| `Missing` | The browser sent no refresh cookie (a known WebKit bug). | Retried once. A second `Missing` settles `Expired(RefreshRejected)`; **the markers are not cleared and no logout request is sent.** | Retried once. A second `Missing` returns `Rejected`; **nothing is cleared and no logout request is sent.** |
+| `FailedToSendRequest`, `FailedToRefresh` | The server was not reached, or answered something unusable. | Throws, so the refresh loop's backoff engages. Never retried here. | `Unreachable`. |
+
+How the retry runs:
+
+- **The lock is let go in between.** The retry takes the Web Lock again as a separate hold, so
+  tabs queued behind this one get a turn first. If one of them renewed the token meanwhile, the
+  retry adopts that expiry (a recovery adopts a usable access token) instead of sending.
+- **At most two requests per exchange**, and a logout only after the final `Stale`. It runs
+  inside the lock so the server deletes the dead `Domain=` cookie before a re-login in another
+  tab can set new ones.
+- **Fails safe.** A backend whose codes differ from the configured ones gets the old behaviour,
+  because an unknown code stays `Unauthorized`.
+
 ### Three states, not two
 
 `isAuthorized` answers "is this a logged-in user?", and answers `false` for BOTH "no"

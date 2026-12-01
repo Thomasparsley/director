@@ -17,9 +17,30 @@ import type { IdentityLogger } from "./logger";
 
 export type IdentityApiFetcher = typeof executeRequest;
 
+/**
+ * How a backend tells the two kinds of 401 from `/token-refresh` apart: "the session is dead"
+ * versus "this request could not be matched". Opt-in: without it every 401 stays `Unauthorized`.
+ */
+export interface RefreshRefusals {
+  /** The code meaning the refresh cookie matched no session (`RefreshErrorResults.Stale`). */
+  stale: string
+  /** The code meaning the refresh cookie was not on the request (`RefreshErrorResults.Missing`). */
+  missing: string
+  /** Reads the code out of the parsed 401 body. Defaults to a problem-details `code` member. */
+  readCode?: (body: unknown) => string | undefined
+}
+
 export interface IdentityApiClientDeps {
   fetcher?: IdentityApiFetcher
   logger?: IdentityLogger
+  /** Splits the refresh 401 into `Stale` / `Missing` / `Unauthorized`. See {@link RefreshRefusals}. */
+  refreshRefusals?: RefreshRefusals
+}
+
+/** The default `readCode`: the `code` member of a problem-details body, when it is a string. */
+function readProblemCode(body: unknown): string | undefined {
+  const code = (body as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" ? code : undefined;
 }
 
 function makeIdentityApiEndpointUrls(baseUrl: string) {
@@ -40,6 +61,7 @@ export function makeIdentityApiClient(baseUrl: string, deps?: IdentityApiClientD
   const logger = deps?.logger ?? noopIdentityLogger;
   const urls = makeIdentityApiEndpointUrls(baseUrl);
   const fetcher = deps?.fetcher ?? executeRequest;
+  const refusals = deps?.refreshRefusals;
 
   async function sendLoginRequest(
     credentials: LoginCredentialsRequest,
@@ -153,9 +175,21 @@ export function makeIdentityApiClient(baseUrl: string, deps?: IdentityApiClientD
         return { success: true, value: body };
       }
 
-      case HttpStatusCode.Unauthorized:
+      case HttpStatusCode.Unauthorized: {
+        if (refusals) {
+          const code = (refusals.readCode ?? readProblemCode)(await parseJsonResponse<unknown>(response));
+          if (code !== undefined && code === refusals.stale) {
+            logger.warn("Token refresh refused: stale refresh token");
+            return { success: false, error: RefreshErrorResults.Stale };
+          }
+          if (code !== undefined && code === refusals.missing) {
+            logger.warn("Token refresh refused: refresh cookie not sent");
+            return { success: false, error: RefreshErrorResults.Missing };
+          }
+        }
         logger.warn("Token refresh rejected: unauthorized");
         return { success: false, error: RefreshErrorResults.Unauthorized };
+      }
 
       default:
         logger.error(`Token refresh failed with unexpected status ${response.status}`);
