@@ -24,12 +24,12 @@ export interface PasskeyChallenge<TOptions> {
 }
 
 /**
- * The passkey half of the identity API, configured through `app.config`
- * (`identity.passkeyApi`).
+ * The passkey half of the identity API, passed in through
+ * `IdentityOptions.passkeyApi`.
  *
  * Optional in the same way `challengeApi` is: an app that never enables passkeys does not
- * set it, and nothing about its login changes. `usePasskey` says so plainly rather than
- * failing somewhere deeper.
+ * set it, and nothing about its login changes. `createPasskeyClient` says so plainly rather
+ * than failing somewhere deeper.
  */
 export interface IdentityPasskeyApi {
   /** Asks the server for enrolment options. Requires an authenticated session. */
@@ -57,7 +57,7 @@ export interface IdentityPasskeyApi {
  *
  * A type here and an implementation in `transports/passkey.ts`, which is the only file that
  * touches `@simplewebauthn/browser`. The app builds one and hands it over through
- * `app.config`, exactly as `@directorkit/gql` does with `forwardSubscription` — that indirection
+ * `IdentityOptions.passkeyCeremony`, exactly as `@directorkit/gql` does with `forwardSubscription` — that indirection
  * is what keeps the browser package out of every consumer's TypeScript program.
  */
 export interface PasskeyCeremony {

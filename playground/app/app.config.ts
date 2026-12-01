@@ -1,5 +1,5 @@
 import type { GqlAppConfig } from "#layers/director-gql/app/types/appConfig";
-import type { IdentityAppConfig } from "#layers/director-identity/app/types/appConfig";
+import type { IdentityOptions } from "#layers/director-identity/app/config";
 
 import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
 
@@ -12,14 +12,14 @@ import { pushGqlNotice } from "./utils/gqlNotices";
 // implementing `IdentityApi`, however your project talks to its backend.
 export default defineAppConfig({
   identity: {
-    api: () => makeIdentityMockApi(),
+    api: makeIdentityMockApi(),
 
     // Both halves, because the layer reports passkey support only when it has both. The
     // ceremony is imported HERE, by the app, and not by the layer: `@simplewebauthn/browser`
     // would otherwise land in every consumer's TypeScript program (see transports/passkey.ts).
-    passkeyApi: () => makePasskeyMockApi(),
-    passkeyCeremony: () => makePasskeyCeremony(),
-  } satisfies IdentityAppConfig,
+    passkeyApi: makePasskeyMockApi(),
+    passkeyCeremony: makePasskeyCeremony(),
+  } satisfies IdentityOptions,
 
   // @directorkit/gql talks to the playground's own toy server (server/api/graphql.post.ts).
   gql: {

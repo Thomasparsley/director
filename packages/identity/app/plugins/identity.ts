@@ -1,24 +1,33 @@
 import { defineNuxtPlugin } from "#app";
 
+import { resolveIdentityOptionsFromAppConfig } from "../composables/resolveIdentityOptionsFromAppConfig";
 import { useIdentityInstance } from "../composables/useIdentity";
 import type { IdentityInstance } from "../composables/useIdentity";
-import { useIdentityRuntime } from "../composables/useIdentityRuntime";
+import { IdentityNotConfiguredError } from "../errors/identityError";
+import type { ResolvedIdentityOptions } from "../config";
 import { planSsrSession, SessionBootstrapPlans } from "../session/bootstrapPlan";
 import { useSessionStore } from "../session/store";
 import { SessionStatuses } from "../session/types";
 
 /**
- * Boots the identity singleton and provides it as `$identityInstance`. Refuses to
- * boot (with a dev warning) until the app configures `identity.api` in app.config —
- * the layer cannot know how to talk to a backend it was never told about.
+ * Boots the identity singleton and provides it as `$identityInstance`, from the options
+ * it resolves once out of `identity` in app.config. Refuses to boot (with a dev warning)
+ * until `identity.api` is set there.
  */
 export default defineNuxtPlugin({
   name: "identityInstance",
   enforce: "pre",
   parallel: true,
   setup: async (nuxtApp) => {
-    const runtime = useIdentityRuntime();
-    if (!runtime.hasApi) {
+    // The one place the layer reads app config: resolve once, pass the values down.
+    let options: ResolvedIdentityOptions;
+    try {
+      options = resolveIdentityOptionsFromAppConfig();
+    }
+    catch (error) {
+      if (!(error instanceof IdentityNotConfiguredError)) {
+        throw error;
+      }
       if (import.meta.dev) {
         console.warn(
           "[identity] The @directorkit/identity layer is extended but `identity.api` is "
@@ -30,14 +39,14 @@ export default defineNuxtPlugin({
       return { provide: { identityInstance: undefined as IdentityInstance | undefined } };
     }
 
-    const identityInstance: IdentityInstance | undefined = useIdentityInstance();
+    const identityInstance: IdentityInstance | undefined = useIdentityInstance(options);
 
     if (import.meta.server) {
       // SSR: resolve the session from the incoming cookies so the first paint and
       // the hydration payload already reflect the real login state. Blocking is
       // correct here — the server must settle before it renders. The store's shared
       // cookie refs read the incoming request's cookie header.
-      const store = useSessionStore();
+      const store = useSessionStore({ cookieNames: options.cookies });
       const hasToken = store.hasAccessToken.value;
       const hasRefreshToken = store.hasRefreshToken.value;
 

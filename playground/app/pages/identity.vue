@@ -2,9 +2,10 @@
 import { ref } from "vue";
 
 import { useIdentity } from "#layers/director-identity/app/composables/useIdentity";
-import { usePasskey } from "#layers/director-identity/app/composables/usePasskey";
 import { buildLoginCredentials } from "#layers/director-identity/app/core/credentials";
 import { PasskeyErrorResults } from "#layers/director-identity/app/errors/passkeyErrors";
+
+import { usePlaygroundPasskey } from "../composables/usePlaygroundPasskey";
 
 const identity = useIdentity();
 // Destructured out of the groups rather than held as `identity.viewer`, because in a
@@ -12,7 +13,7 @@ const identity = useIdentity();
 // so `viewer.isAuthorized` reaching the template would render the ref, not the boolean.
 const { user, isAuthorized, isSessionSettled } = identity.viewer;
 const { status: sessionStatus } = identity.session;
-const passkey = usePasskey();
+const passkey = usePlaygroundPasskey();
 
 const username = ref("");
 const password = ref("");

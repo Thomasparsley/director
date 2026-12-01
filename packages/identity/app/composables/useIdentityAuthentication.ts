@@ -1,10 +1,11 @@
 import { useNuxtApp } from "#app";
 
-import { browserLockManager, createCrossTabExchange, identityLockName } from "../session/crossTabExchange";
+import { browserLockManager, createCrossTabExchange } from "../session/crossTabExchange";
 import { createIdentitySession } from "../session/sessionService";
-import { useSessionStore } from "../session/store";
-
-import { useIdentityRuntime } from "./useIdentityRuntime";
+import type { useSessionStore } from "../session/store";
+import type { ResolvedIdentityOptions } from "../config";
+import type { IdentityApi } from "../types/identityApi";
+import type { IdentityLogger } from "../utils/logger";
 
 export type { LoginOutcome } from "../session/sessionService";
 
@@ -16,34 +17,45 @@ export type IdentitySession = ReturnType<typeof createIdentitySession>;
 // composable that reaches for it.
 const SESSION_MEMO_KEY = "$__identitySession";
 
+export interface UseIdentityAuthenticationOptions {
+  /** The app's API; the state machine's only door to the backend. */
+  api: IdentityApi
+  logger: IdentityLogger
+  store: ReturnType<typeof useSessionStore>
+  /** The cross-tab lock name and lock manager; see `IdentityOptions.crossTab`. */
+  crossTab: ResolvedIdentityOptions["crossTab"]
+}
+
 /**
- * Production wiring for the identity state machine: hands the app-configured API
+ * Production wiring for the identity state machine: hands the app's API
  * to `createIdentitySession`. The flows themselves live in the (dependency-injected,
  * unit-tested) service; what `fetchUser` actually speaks — REST, GraphQL, a mock —
  * is whatever the app put behind its `IdentityApi`.
  */
-export function useIdentityAuthentication(): IdentitySession {
+export function useIdentityAuthentication({
+  api,
+  logger,
+  store,
+  crossTab,
+}: UseIdentityAuthenticationOptions): IdentitySession {
   const nuxtApp = useNuxtApp() as unknown as Record<string, unknown>;
   const existing = nuxtApp[SESSION_MEMO_KEY] as IdentitySession | undefined;
   if (existing) {
     return existing;
   }
 
-  const runtime = useIdentityRuntime();
-  const store = useSessionStore();
-
   const session = createIdentitySession({
     store,
-    api: runtime.api,
-    fetchUser: () => runtime.api.fetchUser(),
-    logger: runtime.logger("Identity:Auth"),
+    api,
+    fetchUser: () => api.fetchUser(),
+    logger,
     // Only the browser holds the cookie jar a rotated refresh token is written into.
     canRecoverByDefault: () => import.meta.client === true,
     // One token exchange per browser profile. On the server `browserLockManager()` is
-    // `undefined` and the exchange runs directly.
+    // `undefined` and the exchange runs directly; `locks: false` opts out everywhere.
     crossTab: createCrossTabExchange({
-      locks: browserLockManager(),
-      lockName: identityLockName(),
+      locks: crossTab.locks === false ? undefined : (crossTab.locks ?? browserLockManager()),
+      lockName: crossTab.lockName,
       now: () => Date.now(),
       reloadTokens: () => store.reloadCookie(),
       readAccessToken: () => store.accessCookie.value,

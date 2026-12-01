@@ -100,11 +100,11 @@ function classify(error: unknown): PasskeyErrorResults {
 }
 
 /**
- * The three functions above as one object, for `app.config`:
+ * The three functions above as one object, for `IdentityOptions.passkeyCeremony`:
  *
  * ```ts
  * identity: {
- *   passkeyCeremony: () => makePasskeyCeremony(),
+ *   passkeyCeremony: makePasskeyCeremony(),
  * }
  * ```
  */

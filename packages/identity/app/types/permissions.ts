@@ -1,3 +1,5 @@
+import type { IdentityUser } from "./user";
+
 /**
  * Permissions are plain strings here: the layer checks membership and walks
  * inheritance chains, but the actual permission vocabulary belongs to the app.
@@ -17,3 +19,15 @@ export type HasUserPermissionArgument = {
   { permission: IdentityPermission }
   | { permissions: Array<IdentityPermission> }
 );
+
+/**
+ * Teaches the layer how to read permissions off the app's user shape. Both hooks are
+ * optional: without them every permission check simply answers `false` (except the
+ * scope-chain path, which carries its own permission lists).
+ */
+export interface IdentityPermissionsAdapter {
+  /** A user with full access short-circuits every permission check to `true`. */
+  hasFullAccess?: (user: IdentityUser) => boolean
+  /** The flat permission list granted to the user (e.g. from their role). */
+  permissionsOf?: (user: IdentityUser) => readonly IdentityPermission[] | undefined
+}

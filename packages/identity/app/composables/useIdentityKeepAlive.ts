@@ -3,11 +3,16 @@ import { onScopeDispose, watch } from "vue";
 import { createKeepAliveController } from "../session/keepAliveController";
 import type { SessionExpiredReason } from "../session/types";
 
+import type { IdentityTimingConfig } from "../config";
+import type { IdentityLogger } from "../utils/logger";
+
+import { createIdentityActivity } from "./createIdentityActivity";
 import { useIdentity } from "./useIdentity";
-import { useIdentityActivity } from "./useIdentityActivity";
-import { useIdentityRuntime } from "./useIdentityRuntime";
 
 export interface UseIdentityKeepAliveOptions {
+  /** The countdown, its safety margin and the idle threshold; the rest of the timing is ignored. */
+  timing: Pick<IdentityTimingConfig, "keepAliveCountdownMs" | "keepAliveSafetyMarginMs" | "idleAfterMs">
+  logger: IdentityLogger
   /**
    * Open the "are you still there?" dialog. Receives the absolute deadline (epoch ms)
    * the countdown runs to — already clamped inside the real token expiry, so a
@@ -37,7 +42,7 @@ const serverNoop = {
  * give it the two paint callbacks. It takes over idle-gating from there: while the
  * user is active the token renews silently, and once they have gone idle a due renewal
  * opens your dialog instead, renewing on `confirm()` or expiring the session when the
- * countdown runs out. Timing comes from `identity.timing` in app.config
+ * countdown runs out. Timing is the `timing` the app passes in
  * (`keepAliveCountdownMs`, `keepAliveSafetyMarginMs`, `idleAfterMs`).
  */
 export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
@@ -45,10 +50,9 @@ export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
     return serverNoop;
   }
 
-  const runtime = useIdentityRuntime();
   const identity = useIdentity();
   const keepAlive = identity.session._keepAlive;
-  const { isIdle } = useIdentityActivity();
+  const { isIdle } = createIdentityActivity({ timing: options.timing });
 
   const controller = createKeepAliveController({
     now: () => Date.now(),
@@ -60,10 +64,10 @@ export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
     refreshNow: () => keepAlive.refreshSession(),
     expireSession: reason => keepAlive.expireSession(reason),
     config: {
-      countdownMs: runtime.timing.keepAliveCountdownMs,
-      safetyMarginMs: runtime.timing.keepAliveSafetyMarginMs,
+      countdownMs: options.timing.keepAliveCountdownMs,
+      safetyMarginMs: options.timing.keepAliveSafetyMarginMs,
     },
-    logger: runtime.logger("Identity:KeepAlive"),
+    logger: options.logger,
   });
 
   // Take over the seams the identity instance left late-bindable: from here on, idle

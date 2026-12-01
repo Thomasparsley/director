@@ -8,9 +8,10 @@ import { createAuthRecovery } from "../session/authRecovery";
 import { useSessionStore } from "../session/store";
 import { SessionExpiredReasons, SessionStatuses } from "../session/types";
 import type { SessionExpiredReason } from "../session/types";
+import type { ResolvedIdentityOptions } from "../config";
 
+import { createIdentityPermissions } from "./createIdentityPermissions";
 import { useIdentityAuthentication } from "./useIdentityAuthentication";
-import { useIdentityPermissions } from "./useIdentityPermissions";
 import { useIdentityTokenLifecycle } from "./useIdentityTokenLifecycle";
 
 export type IdentityInstance = ReturnType<typeof useIdentityInstance>;
@@ -20,8 +21,8 @@ export type IdentityInstance = ReturnType<typeof useIdentityInstance>;
  *
  * This is what app code calls, however often it likes: it is a property read off
  * the Nuxt app, with no state of its own. The machinery — watches, wake listeners,
- * the token-refresh timer — is built once by `useIdentityInstance()` below, which
- * only the plugin calls.
+ * the token-refresh timer — is built once by `useIdentityInstance(options)` below,
+ * which only the plugin calls.
  */
 export function useIdentity(): IdentityInstance {
   const { $identityInstance } = useNuxtApp() as { $identityInstance?: IdentityInstance };
@@ -37,6 +38,9 @@ export function useIdentity(): IdentityInstance {
  * **Call this once per Nuxt app — the plugin does, and shares the result via
  * `$identityInstance`. App code wants `useIdentity()` instead.**
  *
+ * The options are the app's resolved {@link ResolvedIdentityOptions}; nothing in here
+ * reads app config.
+ *
  * It is not a getter: each call builds a fresh token lifecycle (a refresh timer plus
  * the wake listeners on `document`/`window`) and a watch that resumes that timer
  * immediately. None of it is inside a component scope, so `onScopeDispose` never
@@ -46,7 +50,7 @@ export function useIdentity(): IdentityInstance {
  * The dev guard below turns that from a rule someone has to remember into one they
  * get told about.
  */
-export function useIdentityInstance() {
+export function useIdentityInstance(options: ResolvedIdentityOptions) {
   if (import.meta.dev && (useNuxtApp() as { $identityInstance?: unknown }).$identityInstance) {
     console.warn(
       "[identity] useIdentityInstance() was called on an app that already has one. "
@@ -55,9 +59,14 @@ export function useIdentityInstance() {
     );
   }
 
-  const sessionStore = useSessionStore();
+  const sessionStore = useSessionStore({ cookieNames: options.cookies });
   const { isAuthorized, user } = sessionStore;
-  const auth = useIdentityAuthentication();
+  const auth = useIdentityAuthentication({
+    api: options.api,
+    logger: options.logger("Identity:Auth"),
+    store: sessionStore,
+    crossTab: options.crossTab,
+  });
 
   // `isAuthorized` answers "is this a logged-in user?" — and answers `false` for BOTH
   // "no" and "not known yet". Chrome that renders a logged-out state must not take
@@ -85,6 +94,9 @@ export function useIdentityInstance() {
   let promptReloginHandler: (reason: SessionExpiredReason) => Promise<boolean> = () => Promise.resolve(false);
 
   const tokenLifecycle = useIdentityTokenLifecycle({
+    store: sessionStore,
+    timing: options.timing,
+    logger: options.logger("Identity:TokenLifecycle"),
     refresh: auth.refreshAccessToken,
     recoverSession: auth.recoverFromRefreshToken,
     shouldRenew: () => !isIdleGetter(),
@@ -92,7 +104,7 @@ export function useIdentityInstance() {
     onExpired: reason => expiredHandler(reason),
   });
 
-  const permissions = useIdentityPermissions(user, isAuthorized);
+  const permissions = createIdentityPermissions(user, isAuthorized, options.permissions);
 
   const keepAlive = {
     expiresAtMs: sessionStore.expiresAtMs,
@@ -170,7 +182,7 @@ export function useIdentityInstance() {
     },
 
     /**
-     * What they are allowed to do. `useIdentityPermissions` names its members for
+     * What they are allowed to do. `createIdentityPermissions` names its members for
      * this seat, so it *is* the group rather than being copied into one.
      */
     permissions,

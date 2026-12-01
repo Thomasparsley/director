@@ -5,7 +5,7 @@ import { refreshCookie, useCookie, useNuxtApp, useState } from "#app";
 
 import { parseAccessTokenCookie, parseBooleanCookie, parseEpochMsCookie, readJarCookie } from "../core/cookieValue";
 import { parseExpiry } from "../core/tokenTiming";
-import { useIdentityRuntime } from "../composables/useIdentityRuntime";
+import type { IdentityCookieNames } from "../config";
 import type { IdentityUser } from "../types/user";
 
 import { SessionStatuses } from "./types";
@@ -51,14 +51,18 @@ function initialState(): SessionState {
   };
 }
 
+export interface UseSessionStoreOptions {
+  /** The marker cookies to read. The store never reaches for app config itself. */
+  cookieNames: IdentityCookieNames
+}
+
 /**
  * The single owner of client identity state: the state-machine fields (status,
  * user, expiry) live in one keyed `useState`, and the JS-readable cookies
  * live in one shared ref each. Every other identity composable is a
  * thin view over this store, so there is exactly one writer of session state.
  */
-export function useSessionStore() {
-  const { cookieNames } = useIdentityRuntime();
+export function useSessionStore({ cookieNames }: UseSessionStoreOptions) {
   const state = useState<SessionState>(SESSION_STATE_KEY, initialState);
   const cookie = useSharedCookie(cookieNames.hasAccessToken, COOKIE_REF_KEY);
   const refreshCookieRef = useSharedCookie(cookieNames.hasRefreshToken, REFRESH_COOKIE_REF_KEY);

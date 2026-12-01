@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { cookieCalls, cookieSeeds, resetNuxtAppStub } from "../../test/nuxtApp";
 import type { IdentityUser } from "../types/user";
 
+import { defaultIdentityCookieNames } from "../config";
+
 import { useSessionStore } from "./store";
 
 const aUser = { name: "a" } as IdentityUser;
@@ -13,7 +15,7 @@ describe("useSessionStore - state machine", () => {
   beforeEach(() => resetNuxtAppStub());
 
   it("marks the session authenticated and exposes the user", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.setAuthenticated(aUser);
 
     expect(store.status.value).toBe("authenticated");
@@ -22,7 +24,7 @@ describe("useSessionStore - state machine", () => {
   });
 
   it("setAnonymous clears the user and authorization", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.setAuthenticated(aUser);
     store.setAnonymous();
 
@@ -32,7 +34,7 @@ describe("useSessionStore - state machine", () => {
   });
 
   it("authenticating is not yet authorized", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.setAuthenticating();
 
     expect(store.status.value).toBe("authenticating");
@@ -40,7 +42,7 @@ describe("useSessionStore - state machine", () => {
   });
 
   it("expired drops authorization and records the reason", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.setAuthenticated(aUser);
     store.setExpired("idle-timeout");
 
@@ -49,9 +51,9 @@ describe("useSessionStore - state machine", () => {
   });
 
   it("shares one reactive state across instances", () => {
-    useSessionStore().setAuthenticated(aUser);
+    useSessionStore({ cookieNames: defaultIdentityCookieNames }).setAuthenticated(aUser);
     // A separately-obtained instance sees the same state.
-    expect(useSessionStore().isAuthorized.value).toBe(true);
+    expect(useSessionStore({ cookieNames: defaultIdentityCookieNames }).isAuthorized.value).toBe(true);
   });
 });
 
@@ -59,14 +61,14 @@ describe("useSessionStore - token expiry", () => {
   beforeEach(() => resetNuxtAppStub());
 
   it("applyExpiry records the expiry as epoch ms", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     const iso = "2030-01-01T00:00:00.000Z";
     store.applyExpiry(iso);
     expect(store.expiresAtMs.value).toBe(Date.parse(iso));
   });
 
   it("clearToken forgets the expiry", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.applyExpiry("2030-01-01T00:00:00.000Z");
     store.clearToken();
     expect(store.expiresAtMs.value).toBeNull();
@@ -83,18 +85,18 @@ describe("useSessionStore - access token expiry cookie", () => {
     // `useCookie` hands the digits back as a number (destr).
     cookieSeeds["acc_tkn_exp"] = inCookie;
 
-    expect(useSessionStore().expiresAtMs.value).toBe(inCookie);
+    expect(useSessionStore({ cookieNames: defaultIdentityCookieNames }).expiresAtMs.value).toBe(inCookie);
   });
 
   it("reads the digits when they arrive as a string", () => {
     cookieSeeds["acc_tkn_exp"] = String(inCookie);
 
-    expect(useSessionStore().expiresAtMs.value).toBe(inCookie);
+    expect(useSessionStore({ cookieNames: defaultIdentityCookieNames }).expiresAtMs.value).toBe(inCookie);
   });
 
   it("prefers the cookie over the refreshAfter of the last login/refresh", () => {
     cookieSeeds["acc_tkn_exp"] = inCookie;
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     store.applyExpiry(fromBody);
 
@@ -102,7 +104,7 @@ describe("useSessionStore - access token expiry cookie", () => {
   });
 
   it("falls back to refreshAfter when the cookie is missing", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     expect(store.expiresAtMs.value).toBeNull();
 
     store.applyExpiry(fromBody);
@@ -112,7 +114,7 @@ describe("useSessionStore - access token expiry cookie", () => {
 
   it("falls back to refreshAfter when the cookie cannot be parsed", () => {
     cookieSeeds["acc_tkn_exp"] = "not-a-timestamp";
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     expect(store.expiresAtMs.value).toBeNull();
 
     store.applyExpiry(fromBody);
@@ -122,7 +124,7 @@ describe("useSessionStore - access token expiry cookie", () => {
 
   it("reloadExpiryCookie picks up an expiry another tab moved forward", () => {
     cookieSeeds["acc_tkn_exp"] = inCookie;
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     cookieSeeds["acc_tkn_exp"] = inCookie + 30 * 60_000;
     store.reloadExpiryCookie();
@@ -131,7 +133,7 @@ describe("useSessionStore - access token expiry cookie", () => {
   });
 
   it("reloadCookie re-reads the expiry cookie too", () => {
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     cookieSeeds["acc_tkn_exp"] = inCookie;
     store.reloadCookie();
@@ -141,7 +143,7 @@ describe("useSessionStore - access token expiry cookie", () => {
 
   it("clearToken drops the expiry cookie, so a stale one cannot outlive the token", () => {
     cookieSeeds["acc_tkn_exp"] = inCookie;
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     store.clearToken();
 
@@ -149,11 +151,13 @@ describe("useSessionStore - access token expiry cookie", () => {
   });
 
   it("reads the cookie under an app-configured name", () => {
-    resetNuxtAppStub({ identity: { cookies: { accessTokenExpiry: "my_exp" } } });
+    resetNuxtAppStub();
     cookieSeeds["acc_tkn_exp"] = inCookie;
     cookieSeeds["my_exp"] = inCookie + 1;
 
-    expect(useSessionStore().expiresAtMs.value).toBe(inCookie + 1);
+    const store = useSessionStore({ cookieNames: { ...defaultIdentityCookieNames, accessTokenExpiry: "my_exp" } });
+
+    expect(store.expiresAtMs.value).toBe(inCookie + 1);
   });
 });
 
@@ -163,8 +167,8 @@ describe("useSessionStore - shared cookie ownership (B4)", () => {
   it("uses a single cookie ref so a clear in one instance is seen by another", () => {
     cookieSeeds["has_acc_tkn"] = "true";
 
-    const a = useSessionStore();
-    const b = useSessionStore();
+    const a = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const b = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     expect(a.hasAccessToken.value).toBe(true);
     expect(b.hasAccessToken.value).toBe(true);
 
@@ -175,9 +179,9 @@ describe("useSessionStore - shared cookie ownership (B4)", () => {
   });
 
   it("creates the underlying cookie refs only once per app", () => {
-    useSessionStore();
-    useSessionStore();
-    useSessionStore();
+    useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     // One per cookie: has_acc_tkn, has_rfrsh_tkn and acc_tkn_exp.
     expect(cookieCalls.count).toBe(3);
@@ -190,7 +194,7 @@ describe("useSessionStore - refresh token cookie", () => {
   it("reports the refresh cookie independently of the access token", () => {
     cookieSeeds["has_rfrsh_tkn"] = "true";
 
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     // The "logged in yesterday, browser restarted" state that startup recovery keys off.
     expect(store.hasAccessToken.value).toBe(false);
@@ -201,7 +205,7 @@ describe("useSessionStore - refresh token cookie", () => {
     cookieSeeds["has_acc_tkn"] = "true";
     cookieSeeds["has_rfrsh_tkn"] = "true";
 
-    const store = useSessionStore();
+    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
     expect(store.hasRefreshToken.value).toBe(true);
 
     store.clearToken();
@@ -212,17 +216,15 @@ describe("useSessionStore - refresh token cookie", () => {
 });
 
 describe("useSessionStore - configurable cookie names", () => {
-  beforeEach(() => resetNuxtAppStub({
-    identity: {
-      cookies: { hasAccessToken: "my_acc", hasRefreshToken: "my_rfrsh" },
-    },
-  }));
+  beforeEach(() => resetNuxtAppStub());
 
   it("reads the marker cookies under the app-configured names", () => {
     cookieSeeds["my_acc"] = "true";
     cookieSeeds["my_rfrsh"] = "true";
 
-    const store = useSessionStore();
+    const store = useSessionStore({
+      cookieNames: { ...defaultIdentityCookieNames, hasAccessToken: "my_acc", hasRefreshToken: "my_rfrsh" },
+    });
 
     expect(store.hasAccessToken.value).toBe(true);
     expect(store.hasRefreshToken.value).toBe(true);
