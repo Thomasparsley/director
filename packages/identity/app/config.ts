@@ -1,6 +1,14 @@
+import type { IdentityApi, IdentityChallengeApi } from "./types/identityApi";
+import type { IdentityPasskeyApi, PasskeyCeremony } from "./types/passkeyApi";
+import type { IdentityPermissionsAdapter } from "./types/permissions";
+import { identityLockName } from "./session/crossTabExchange";
+import type { LockManagerLike } from "./session/crossTabExchange";
+import { noopIdentityLogger } from "./utils/logger";
+import type { IdentityLogger } from "./utils/logger";
+
 /**
  * Production defaults for identity timing. Every value is milliseconds unless the
- * name says otherwise. Apps override any of them via `app.config` (`identity.timing`);
+ * name says otherwise. Apps override any of them through `IdentityOptions.timing`;
  * tests override by passing explicit values into the session/lifecycle factories, so
  * the numbers here only describe defaults.
  */
@@ -66,8 +74,8 @@ export const defaultIdentityTiming: IdentityTimingConfig = {
  * access token is still recoverable — i.e. the user logged in at some point and never
  * logged out. `accessTokenExpiry` carries the access token's expiry as epoch
  * milliseconds; a backend that never sets it loses nothing, the layer simply falls back
- * to the `refreshAfter` of the last login/refresh it saw. Override via `app.config`
- * (`identity.cookies`).
+ * to the `refreshAfter` of the last login/refresh it saw. Override through
+ * `IdentityOptions.cookies`.
  */
 export const defaultIdentityCookieNames = {
   hasAccessToken: "has_acc_tkn",
@@ -85,4 +93,94 @@ export interface IdentityCookieNames {
    * another tab already renewed reschedules instead of renewing again.
    */
   accessTokenExpiry: string
+}
+
+/**
+ * Everything the identity blocks need from the app, as plain values the app builds and
+ * passes in. Tier 0: no Nuxt import, so it works in a unit spec, a worker or a non-Nuxt
+ * project. Only `api` is required.
+ *
+ * ```ts
+ * const options = resolveIdentityOptions({
+ *   api: { ...makeIdentityApiClient(baseUrl), fetchUser },
+ * });
+ * ```
+ */
+export interface IdentityOptions {
+  /** The app's {@link IdentityApi}, a plain object: how the app talks to its backend. */
+  api: IdentityApi
+
+  /** The optional {@link IdentityChallengeApi} for MFA / step-up flows. */
+  challengeApi?: IdentityChallengeApi
+
+  /** The optional passkey API. An app that never enables passkeys omits it. */
+  passkeyApi?: IdentityPasskeyApi
+
+  /**
+   * The browser half of the passkey ceremony.
+   *
+   * The app builds this from `#layers/director-identity/transports/passkey`, rather than the
+   * layer importing it: `<layer>/app/**` joins the consuming app's TypeScript program, so an
+   * import in here would put `@simplewebauthn/browser` in front of every consumer.
+   */
+  passkeyCeremony?: PasskeyCeremony
+
+  /** Timing overrides, merged over `defaultIdentityTiming`. */
+  timing?: Partial<IdentityTimingConfig>
+
+  /** Cookie name overrides, merged over `defaultIdentityCookieNames`. */
+  cookies?: Partial<IdentityCookieNames>
+
+  /** How to read permissions off the app's user shape. */
+  permissions?: IdentityPermissionsAdapter
+
+  /** Logger factory (one logger per scope); identity is silent without it. */
+  logger?: (scope: string) => IdentityLogger
+
+  /** The cross-tab token exchange: the Web Lock's name and which lock manager to use. */
+  crossTab?: {
+    /** Defaults to `identityLockName()`. */
+    lockName?: string
+    /**
+     * The lock manager. Omitted: the browser's `navigator.locks` when there is one.
+     * `false`: no cross-tab lock, the exchange runs directly.
+     */
+    locks?: LockManagerLike | false
+  }
+}
+
+/** {@link IdentityOptions} with every default applied; what the blocks are built from. */
+export interface ResolvedIdentityOptions {
+  api: IdentityApi
+  challengeApi: IdentityChallengeApi | undefined
+  passkeyApi: IdentityPasskeyApi | undefined
+  passkeyCeremony: PasskeyCeremony | undefined
+  timing: IdentityTimingConfig
+  cookies: IdentityCookieNames
+  permissions: IdentityPermissionsAdapter | undefined
+  /** One logger per scope; the noop logger unless the app supplied one. */
+  logger: (scope: string) => IdentityLogger
+  crossTab: {
+    lockName: string
+    /** `undefined` means "the browser's lock manager, if any"; `false` means none. */
+    locks: LockManagerLike | false | undefined
+  }
+}
+
+/** Applies the defaults to {@link IdentityOptions}. Pure: it reads nothing but its argument. */
+export function resolveIdentityOptions(options: IdentityOptions): ResolvedIdentityOptions {
+  return {
+    api: options.api,
+    challengeApi: options.challengeApi,
+    passkeyApi: options.passkeyApi,
+    passkeyCeremony: options.passkeyCeremony,
+    timing: { ...defaultIdentityTiming, ...options.timing },
+    cookies: { ...defaultIdentityCookieNames, ...options.cookies },
+    permissions: options.permissions,
+    logger: options.logger ?? (() => noopIdentityLogger),
+    crossTab: {
+      lockName: options.crossTab?.lockName ?? identityLockName(),
+      locks: options.crossTab?.locks,
+    },
+  };
 }

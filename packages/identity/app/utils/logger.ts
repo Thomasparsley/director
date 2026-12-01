@@ -6,7 +6,7 @@ export interface IdentityLogger {
   error: (message: unknown, ...rest: unknown[]) => void
 }
 
-/** The default: identity is silent unless the app plugs a logger into `app.config`. */
+/** The default: identity is silent unless the app passes a logger in through `IdentityOptions.logger`. */
 export const noopIdentityLogger: IdentityLogger = {
   log: () => {},
   debug: () => {},

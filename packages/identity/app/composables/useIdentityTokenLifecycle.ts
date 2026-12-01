@@ -2,12 +2,16 @@ import { useEventListener } from "@vueuse/core";
 import { onScopeDispose, watch } from "vue";
 
 import { createTokenLifecycle } from "../session/tokenLifecycle";
-import { useSessionStore } from "../session/store";
+import type { useSessionStore } from "../session/store";
 import type { SessionExpiredReason, SessionRecoveryOutcome } from "../session/types";
+import type { IdentityTimingConfig } from "../config";
+import type { IdentityLogger } from "../utils/logger";
 
-import { useIdentityRuntime } from "./useIdentityRuntime";
-
-interface UseIdentityTokenLifecycleOptions {
+export interface UseIdentityTokenLifecycleOptions {
+  store: ReturnType<typeof useSessionStore>
+  /** The refresh lead, minimum delay and retry budget; the rest of the timing is ignored. */
+  timing: Pick<IdentityTimingConfig, "refreshLeadMs" | "refreshMinDelayMs" | "refreshMaxRetries" | "refreshRetryBaseMs">
+  logger: IdentityLogger
   /** Renew the token; rejects only on transient failure. */
   refresh: () => Promise<void>
   /** Trade the refresh token for a new access token once the access token is dead. */
@@ -37,9 +41,7 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
     return serverNoop;
   }
 
-  const runtime = useIdentityRuntime();
-  const store = useSessionStore();
-  const logger = runtime.logger("Identity:TokenLifecycle");
+  const { store, timing, logger } = options;
 
   const lifecycle = createTokenLifecycle({
     now: () => Date.now(),
@@ -57,10 +59,10 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
     shouldRenew: options.shouldRenew,
     onIdleRefreshDue: options.onIdleRefreshDue,
     config: {
-      leadMs: runtime.timing.refreshLeadMs,
-      minDelayMs: runtime.timing.refreshMinDelayMs,
-      maxRetries: runtime.timing.refreshMaxRetries,
-      retryBaseMs: runtime.timing.refreshRetryBaseMs,
+      leadMs: timing.refreshLeadMs,
+      minDelayMs: timing.refreshMinDelayMs,
+      maxRetries: timing.refreshMaxRetries,
+      retryBaseMs: timing.refreshRetryBaseMs,
     },
     logger,
   });

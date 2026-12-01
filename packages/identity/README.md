@@ -6,7 +6,7 @@ a session state machine, an expiry-scheduled token lifecycle with wake resync, a
 idle keep-alive controller, and transport-level auth recovery.
 
 The layer never assumes a backend. Every app supplies its own transport through the
-**`IdentityApi` interface** in `app.config` — REST, GraphQL or an in-browser mock all
+**`IdentityApi` interface**, a plain object it passes in — REST, GraphQL or an in-browser mock all
 plug in the same way. It ships **no components, middlewares or forms**: it holds
 state; painting login forms and dialogs is the consuming app's job (the same trade as
 `@directorkit/dialogs`, see ADR-0017/ADR-0019).
@@ -27,24 +27,28 @@ dev warning) until you configure it. Adding the layer is safe but inert until th
 
 ## Configure the plugin
 
-All configuration lives under the `identity` key of `app.config`. Only `api` is
-required; everything else has defaults. Type the entry with `satisfies
-IdentityAppConfig` (the layer deliberately does not augment `nuxt/schema` — a layer
-ships raw source, and augmentation does not survive being compiled by the consumer's
-program):
+Configuration is **values the app passes in**: an `IdentityOptions` object, normalised by
+`resolveIdentityOptions(options)` (tier 0, no Nuxt import). Only `api` is required;
+everything else has defaults. Nothing in the layer reads app config on its own — the
+bundled plugin does it once, through the opt-in `resolveIdentityOptionsFromAppConfig()`,
+and passes the result down. So the `identity` key of `app.config` is one way to hand the
+plugin its options; build them in code instead and pass them to `resolveIdentityOptions`
+when you assemble the blocks yourself. Type the entry with `satisfies IdentityOptions`
+(the layer deliberately does not augment `nuxt/schema` — a layer ships raw source, and
+augmentation does not survive being compiled by the consumer's program):
 
 ```ts
 // app/app.config.ts
-import type { IdentityAppConfig } from "#layers/director-identity/app/types/appConfig";
+import type { IdentityOptions } from "#layers/director-identity/app/config";
 import { makeIdentityApiClient } from "#layers/director-identity/app/utils/identityApi";
 
 export default defineAppConfig({
   identity: {
-    // REQUIRED — how this app talks to its identity backend.
-    // Called lazily, once per app, inside Nuxt context (useRuntimeConfig works here).
-    api: ({ logger }) => ({
+    // REQUIRED — how this app talks to its identity backend. A plain object, not a factory;
+    // the logger the REST client takes is yours to pass in.
+    api: {
       // The shipped REST client covers /login, /token-refresh and /logout…
-      ...makeIdentityApiClient(useRuntimeConfig().public.identityApi, { logger }),
+      ...makeIdentityApiClient(identityApiUrl, { logger: makeMyLogger("Identity:Api") }),
       // …and the app writes only the "who am I" call, in whatever transport it uses.
       fetchUser: async () => {
         const me = await fetchMeSomehow(); // REST, GraphQL, anything
@@ -52,14 +56,14 @@ export default defineAppConfig({
           ? { success: true, value: me }
           : { success: false, error: LoginErrorResults.FailedToFetchMe };
       },
-    }),
-  } satisfies IdentityAppConfig,
+    },
+  } satisfies IdentityOptions,
 });
 ```
 
 ### The `IdentityApi` interface
 
-Your `api` factory must return an object with these four operations (see
+Your `api` object must have these four operations (see
 `app/types/identityApi.ts` for the exact signatures):
 
 | Operation | Purpose |
@@ -81,10 +85,9 @@ session state machine only ever calls these four operations.
 identity: {
   api: /* … */,
 
-  // MFA / step-up challenge flows (useIdentityChallenge throws without it).
+  // MFA / step-up challenge flows (createIdentityChallenge needs it).
   // makeIdentityChallengeApiClient ships the default /challenge/* REST client.
-  challengeApi: ({ logger }) =>
-    makeIdentityChallengeApiClient(useRuntimeConfig().public.identityApi, { logger }),
+  challengeApi: makeIdentityChallengeApiClient(identityApiUrl, { logger: makeMyLogger("Identity:ChallengeApi") }),
 
   // Timing overrides, merged over defaultIdentityTiming (all values in ms):
   // refreshLeadMs, refreshMinDelayMs, refreshMaxRetries, refreshRetryBaseMs,
@@ -106,7 +109,11 @@ identity: {
 
   // One logger per scope; identity is silent without it.
   logger: scope => makeMyLogger(scope),
-} satisfies IdentityAppConfig,
+
+  // The cross-tab token exchange: the Web Lock's name (it defaults to identityLockName())
+  // and which lock manager to use — `false` runs the exchange without a lock.
+  crossTab: { lockName: "my-app:token-exchange" },
+} satisfies IdentityOptions,
 ```
 
 ### Declare your user type
@@ -149,7 +156,7 @@ const { hasPermission } = identity.permissions;
 // Log in / out
 const result = await identity.login(buildLoginCredentials(usernameOrEmail, password));
 if (result.success && result.value.status === "MFA_REQUIRED") {
-  // drive your MFA dialog, then complete via useIdentityChallenge()
+  // drive your MFA dialog, then complete via createIdentityChallenge()
 }
 await identity.logout();
 </script>
@@ -429,10 +436,12 @@ grant" for someone who in fact owns the parent scope.
 
 ### MFA / step-up challenges
 
-With `identity.challengeApi` configured:
+`createIdentityChallenge` is built from the pieces the app hands it: the challenge API, a
+logger, the session store and the session service.
 
 ```ts
-const { completeMfaChallenge, createStepUpChallenge, completeStepUpChallenge } = useIdentityChallenge();
+const { completeMfaChallenge, createStepUpChallenge, completeStepUpChallenge }
+  = createIdentityChallenge({ api: options.challengeApi, logger, store, auth });
 
 // After login returned MFA_REQUIRED:
 await completeMfaChallenge(challengeId, code); // validates + consumes, then loads the user
@@ -446,11 +455,13 @@ await completeStepUpChallenge(challenge.value.challengeId, code);
 
 The idle-countdown state machine is here and unit-tested; the dialog is yours. Call
 `useIdentityKeepAlive()` once from an app-mounted component that has your dialog
-context, and hand it the two paint callbacks:
+context, and hand it the two paint callbacks and the timing and logger it should use:
 
 ```vue
 <script setup lang="ts">
 const keepAlive = useIdentityKeepAlive({
+  timing: options.timing, // keepAliveCountdownMs, keepAliveSafetyMarginMs, idleAfterMs
+  logger: options.logger("Identity:KeepAlive"),
   openDialog: deadlineMs => openMyCountdownDialog(deadlineMs), // absolute epoch ms
   closeDialog: () => closeMyCountdownDialog(),
   // Optional: used by recoverAuth() when a refresh cannot rescue the session.
@@ -478,7 +489,7 @@ compose the controller yourself.)
 
 ## Passkeys (optional)
 
-Two `app.config` keys, and neither is set by default — an app that never enables passkeys
+Two options, and neither is set by default — an app that never enables passkeys
 is unaffected by any of this.
 
 ```ts
@@ -488,10 +499,10 @@ import { makePasskeyCeremony } from "#layers/director-identity/transports/passke
 
 export default defineAppConfig({
   identity: {
-    api: () => ({ /* … */ }),
-    passkeyApi: () => makePasskeyApiClient(useRuntimeConfig().public.identityApi),
-    passkeyCeremony: () => makePasskeyCeremony(),
-  } satisfies IdentityAppConfig,
+    api: { /* … */ },
+    passkeyApi: makePasskeyApiClient(identityApiUrl),
+    passkeyCeremony: makePasskeyCeremony(),
+  } satisfies IdentityOptions,
 });
 ```
 
@@ -509,7 +520,13 @@ pnpm add @simplewebauthn/browser
 Then:
 
 ```ts
-const { isAvailable, enrol, authenticate } = usePasskey();
+const { isAvailable, enrol, authenticate } = createPasskeyClient({
+  passkeyApi: options.passkeyApi,
+  passkeyCeremony: options.passkeyCeremony,
+  logger: options.logger("Identity:Passkey"),
+  store,
+  auth,
+});
 ```
 
 - `isAvailable()` — configuration *and* browser capability. Safe to call before either

@@ -1,10 +1,11 @@
 import { RateLimitScopes } from "../api/rateLimit";
 import { LoginErrorResults } from "../errors/identityApiErrors";
 import type { ChallengeError, LoginFailure, LoginResult } from "../errors/identityApiErrors";
-import { useSessionStore } from "../session/store";
+import type { useSessionStore } from "../session/store";
+import type { IdentityChallengeApi } from "../types/identityApi";
+import type { IdentityLogger } from "../utils/logger";
 
-import { useIdentityAuthentication } from "./useIdentityAuthentication";
-import { useIdentityRuntime } from "./useIdentityRuntime";
+import type { IdentitySession } from "./useIdentityAuthentication";
 
 /**
  * The failures that are about the *transport*, not about the challenge — the request was
@@ -62,16 +63,19 @@ function toCodeSubmissionFailure(error: ChallengeError): LoginFailure {
   }
 }
 
-/**
- * MFA / step-up challenge flows over the app-configured `identity.challengeApi`.
- * Throws on first use when the app has not configured a challenge API.
- */
-export function useIdentityChallenge() {
-  const runtime = useIdentityRuntime();
-  const logger = runtime.logger("Identity:Challenge");
-  const api = runtime.challengeApi;
-  const { applyExpiry } = useSessionStore();
-  const auth = useIdentityAuthentication();
+export interface CreateIdentityChallengeOptions {
+  /** The app's challenge API; the app that has none has no MFA flows to build. */
+  api: IdentityChallengeApi
+  logger: IdentityLogger
+  /** Only `applyExpiry` is used. */
+  store: Pick<ReturnType<typeof useSessionStore>, "applyExpiry">
+  /** Only `authenticate` is used: a completed MFA challenge ends in a user fetch. */
+  auth: Pick<IdentitySession, "authenticate">
+}
+
+/** MFA / step-up challenge flows over the challenge API the app passes in. */
+export function createIdentityChallenge({ api, logger, store, auth }: CreateIdentityChallengeOptions) {
+  const { applyExpiry } = store;
 
   /**
    * Validates the MFA code and consumes the challenge in one request.

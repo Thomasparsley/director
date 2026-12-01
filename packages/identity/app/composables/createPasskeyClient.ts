@@ -1,11 +1,27 @@
 import { PasskeyErrorResults } from "../errors/passkeyErrors";
 import type { PasskeyResult } from "../errors/passkeyErrors";
-import type { PasskeyAssertionResponse } from "../types/passkeyApi";
+import type { useSessionStore } from "../session/store";
+import type { IdentityPasskeyApi, PasskeyAssertionResponse, PasskeyCeremony } from "../types/passkeyApi";
+import type { IdentityLogger } from "../utils/logger";
 
-import { useSessionStore } from "../session/store";
+import type { IdentitySession } from "./useIdentityAuthentication";
 
-import { useIdentityAuthentication } from "./useIdentityAuthentication";
-import { useIdentityRuntime } from "./useIdentityRuntime";
+export interface CreatePasskeyClientOptions {
+  /**
+   * The app's passkey API. Both this and `passkeyCeremony` have to be present for any of the
+   * client to work: the API without the ceremony can ask the server for options and do nothing
+   * with them, and the ceremony without the API has nowhere to send what it signs. Either one
+   * missing, and every flow answers `NotConfigured`.
+   */
+  passkeyApi: IdentityPasskeyApi | undefined
+  /** The browser ceremony, built by the app from `transports/passkey`. */
+  passkeyCeremony: PasskeyCeremony | undefined
+  logger: IdentityLogger
+  /** Only `applyExpiry` is used. */
+  store: Pick<ReturnType<typeof useSessionStore>, "applyExpiry">
+  /** Only `authenticate` is used. */
+  auth: Pick<IdentitySession, "authenticate">
+}
 
 /**
  * Enrolling and using a passkey.
@@ -19,11 +35,10 @@ import { useIdentityRuntime } from "./useIdentityRuntime";
  * sessions its own way would be a second way in, differing from the first in ways nobody
  * intended.
  */
-export function usePasskey() {
-  const runtime = useIdentityRuntime();
-  const logger = runtime.logger("Identity:Passkey");
-  const auth = useIdentityAuthentication();
-  const { applyExpiry } = useSessionStore();
+export function createPasskeyClient({ passkeyApi, passkeyCeremony, logger, store, auth }: CreatePasskeyClientOptions) {
+  const { applyExpiry } = store;
+  // Both halves, or none of it.
+  const configured = passkeyApi !== undefined && passkeyCeremony !== undefined;
 
   /**
    * Whether offering a passkey makes sense at all.
@@ -33,23 +48,23 @@ export function usePasskey() {
    * so a screen can ask without a try/catch.
    */
   function isAvailable(): boolean {
-    return runtime.hasPasskeys && runtime.passkeyCeremony.supportsPasskeys();
+    return configured && passkeyCeremony.supportsPasskeys();
   }
 
   /** Enrols a new passkey for the signed-in user. */
   async function enrol(): Promise<PasskeyResult<void>> {
-    if (!runtime.hasPasskeys) {
+    if (!configured) {
       return { success: false, error: PasskeyErrorResults.NotConfigured };
     }
 
-    const options = await runtime.passkeyApi.sendRegisterOptionsRequest();
+    const options = await passkeyApi.sendRegisterOptionsRequest();
     if (!options.success) {
       logger.warn("Passkey enrolment could not start", options.error);
 
       return options;
     }
 
-    const signed = await runtime.passkeyCeremony.createPasskey(options.value.options);
+    const signed = await passkeyCeremony.createPasskey(options.value.options);
     if (!signed.success) {
       // Cancellation lands here and is not a failure — see PasskeyErrorResults.Cancelled.
       logger.debug("Passkey ceremony did not complete", signed.error);
@@ -57,7 +72,7 @@ export function usePasskey() {
       return signed;
     }
 
-    return runtime.passkeyApi.sendRegisterCompleteRequest(options.value.challengeId, signed.value);
+    return passkeyApi.sendRegisterCompleteRequest(options.value.challengeId, signed.value);
   }
 
   /**
@@ -66,18 +81,18 @@ export function usePasskey() {
    * @param username Omit for a discoverable login — no username box, the authenticator picks.
    */
   async function authenticate(username?: string): Promise<PasskeyResult<PasskeyAssertion>> {
-    if (!runtime.hasPasskeys) {
+    if (!configured) {
       return { success: false, error: PasskeyErrorResults.NotConfigured };
     }
 
-    const options = await runtime.passkeyApi.sendLoginOptionsRequest(username);
+    const options = await passkeyApi.sendLoginOptionsRequest(username);
     if (!options.success) {
       logger.warn("Passkey sign-in could not start", options.error);
 
       return options;
     }
 
-    const signed = await runtime.passkeyCeremony.getPasskeyAssertion(options.value.options);
+    const signed = await passkeyCeremony.getPasskeyAssertion(options.value.options);
     if (!signed.success) {
       logger.debug("Passkey ceremony did not complete", signed.error);
 

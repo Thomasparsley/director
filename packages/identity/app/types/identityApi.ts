@@ -14,7 +14,7 @@ import type { IdentityUser } from "./user";
 
 /**
  * The seam between the layer and the app's backend: every project supplies its own
- * implementation via `app.config` (`identity.api`), because every project's API looks
+ * implementation through `IdentityOptions.api`, because every project's API looks
  * different. The session state machine only ever calls these four operations — how
  * they are transported (REST, GraphQL, a mock) is the implementer's business.
  *
@@ -39,9 +39,8 @@ export interface IdentityTokenApi {
 }
 
 /**
- * Optional companion interface for MFA / step-up challenge flows. Configure it via
- * `app.config` (`identity.challengeApi`) when the backend supports challenges;
- * `useIdentityChallenge` throws a descriptive error when it is missing.
+ * Optional companion interface for MFA / step-up challenge flows. Pass it in as `IdentityOptions.challengeApi`
+ * when the backend supports challenges; `createIdentityChallenge` is built from it.
  */
 export interface IdentityChallengeApi {
   sendCreateStepUpChallengeRequest: (purpose: string) => Promise<CreateStepUpChallengeResult>
