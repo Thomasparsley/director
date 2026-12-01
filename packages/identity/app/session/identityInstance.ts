@@ -89,6 +89,16 @@ export interface IdentityInstance<TUser = IdentityUser> {
     keepAlive: IdentityKeepAliveHost | undefined
     /** The renewal timer, when the instance has one (see `bindLifecycleToAuthorization`). */
     lifecycle: IdentityTokenLifecycle | undefined
+    /**
+     * The two calls that take up a login the app completed itself (a passkey assertion posted to
+     * its own endpoint, SSO, a magic link): tell the session when the new token expires, then
+     * load the user. `createPasskeyClient({ identity })` uses it; a narrow member on purpose, so
+     * the instance does not hand out the whole store or the whole session service.
+     */
+    adopt: {
+      applyExpiry: IdentitySessionStore<TUser>["applyExpiry"]
+      authenticate: IdentitySession<TUser>["authenticate"]
+    }
   }
   // Deliberately not inside `session`: these are the verbs a person performs, and
   // `identity.login(...)` is what that reads like.
@@ -123,6 +133,10 @@ export function createIdentityInstance<TUser = IdentityUser>(parts: IdentityPart
       relogin: parts.relogin,
       keepAlive: parts.keepAlive,
       lifecycle: parts.lifecycle,
+      adopt: {
+        applyExpiry: store.applyExpiry,
+        authenticate: session.authenticate,
+      },
     },
     login: session.login,
     logout: session.logout,

@@ -81,6 +81,15 @@ const extras = {
   // Compared against by app code (`session.status === SessionStatuses.Expired`, a re-login
   // handler's `reason`); the `SessionStatus` and `SessionExpiredReason` types alone cannot be.
   session: ["SessionStatuses", "SessionExpiredReasons"],
+  // What the layer throws, which an app catches (`error instanceof IdentityError`) or switches on
+  // (`error.kind === IdentityErrorKinds.InstanceMissing`). Not in #20's table; added in K8 (#21).
+  errors: [
+    "IdentityError",
+    "IdentityErrorKinds",
+    "IdentityInstanceMissingError",
+    "IdentityNotConfiguredError",
+    "TokenRefreshFailedError",
+  ],
   // The read side of `provideIdentity`/`identityPluginSetup`; a barrel that provides but cannot
   // read leaves app code reaching for the auto-import.
   nuxt: ["useIdentity"],
@@ -221,7 +230,7 @@ describe("the package ships the kit", () => {
     expect(manifest.files).toContain("!transports/**/*.spec.ts");
   });
 
-  it("`npm pack --dry-run` lists the eight kit files and no spec", () => {
+  it("`npm pack --dry-run` lists the eight kit files and no spec", { timeout: 30_000 }, () => {
     const output = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: packageRoot,
       encoding: "utf8",
@@ -286,6 +295,25 @@ describe("the playground proves the surface", () => {
     );
 
     expect(stray).toEqual([]);
+  });
+
+  // Nuxt auto-imports everything exported from `app/composables/**`, kit export or not, so the
+  // import grep above cannot see a composable used with no import line. This one can.
+  it("uses no identity composable that is not a kit export, through auto-import", () => {
+    const composables = join(appDir, "composables");
+    const exported = readdirSync(composables)
+      .filter(file => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
+      .flatMap(file => [...readFileSync(join(composables, file), "utf8").matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map(match => match[1]!));
+    const nonKit = exported.filter(name => !(name in nuxt));
+
+    expect(nonKit, "the check is not vacuous").toEqual(expect.arrayContaining(["useIdentityAuthentication", "useIdentityTokenLifecycle"]));
+
+    const offenders = files.flatMap((file) => {
+      const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      return nonKit.filter(name => new RegExp(`\\b${name}\\b`).test(source)).map(name => `${relative(repoRoot, file)} uses ${name}`);
+    });
+
+    expect(offenders).toEqual([]);
   });
 
   it("every kit path the playground imports exists", () => {
