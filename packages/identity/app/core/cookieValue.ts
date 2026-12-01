@@ -28,3 +28,45 @@ export function parseEpochMsCookie(value: unknown): number | null {
       : Number.NaN;
   return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
 }
+
+/**
+ * Read one cookie out of a `document.cookie` string (`a=1; b=2`). The value is URI-decoded;
+ * when decoding fails (a stray `%`) the raw value is returned instead of throwing. When the
+ * name appears twice (a host-only and a `Domain=` cookie of the same name) the first wins,
+ * which is the one the browser lists first. A missing name, or an empty header, is `undefined`.
+ */
+export function readJarCookie(cookieHeader: string | null | undefined, name: string): string | undefined {
+  if (!cookieHeader) {
+    return undefined;
+  }
+  for (const entry of cookieHeader.split(";")) {
+    const eq = entry.indexOf("=");
+    if (eq === -1 || entry.slice(0, eq).trim() !== name) {
+      continue;
+    }
+    const raw = entry.slice(eq + 1).trim();
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Interpret the access-token marker and expiry cookies together. `present` is the marker
+ * (see `parseBooleanCookie`); `expiresAtMs` is the expiry cookie (see `parseEpochMsCookie`),
+ * `null` when it is missing or unreadable. A legacy server that sets only the marker gives
+ * `{ present: true, expiresAtMs: null }`. This is a pure parse: the two fields do not gate
+ * each other, so an expiry without a marker is reported as it is.
+ */
+export function parseAccessTokenCookie(
+  marker: unknown,
+  expiry: unknown,
+): { present: boolean, expiresAtMs: number | null } {
+  return {
+    present: parseBooleanCookie(marker),
+    expiresAtMs: parseEpochMsCookie(expiry),
+  };
+}

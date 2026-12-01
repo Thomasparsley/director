@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
 /**
  * Stands in for `#app` under bare Vitest, which has no Nuxt app. It re-supplies only
@@ -20,7 +20,7 @@ let appConfig: Record<string, unknown> = {};
 let cookieRefs = new Map<string, Ref<unknown>[]>();
 
 export const cookieSeeds: Record<string, string | number | boolean | undefined> = {};
-export const cookieCalls = { count: 0 };
+export const cookieCalls = { count: 0, options: [] as Record<string, unknown>[] };
 
 /** Reset the fake Nuxt app between tests; pass the app config the test wants to see. */
 export function resetNuxtAppStub(config: Record<string, unknown> = {}): void {
@@ -32,6 +32,8 @@ export function resetNuxtAppStub(config: Record<string, unknown> = {}): void {
     delete cookieSeeds[key];
   }
   cookieCalls.count = 0;
+  cookieCalls.options = [];
+  deferredRefresh.enabled = false;
 }
 
 export function useNuxtApp(): Record<string, unknown> {
@@ -52,14 +54,33 @@ export function useState<T>(key: string, init?: () => T): Ref<T> {
   return created as Ref<T>;
 }
 
-export function useCookie<T>(name: string, _opts?: unknown): Ref<T | undefined> {
+export function useCookie<T>(name: string, opts?: { readonly?: boolean }): Ref<T | undefined> {
   cookieCalls.count++;
+  cookieCalls.options.push({ name, ...opts });
   const cookie = ref(cookieSeeds[name]) as Ref<unknown>;
+  // Real Nuxt writes `document.cookie` whenever a writable ref changes (a host-only cookie
+  // beside the server's `Domain=` one); `readonly: true` turns that off. Mirror it, so a spec
+  // can tell the two apart.
+  if (!opts?.readonly && typeof document !== "undefined") {
+    watch(cookie, (value) => {
+      document.cookie = value === undefined ? `${name}=; Path=/; Max-Age=0` : `${name}=${String(value)}; Path=/`;
+    }, { flush: "sync" });
+  }
   cookieRefs.set(name, [...(cookieRefs.get(name) ?? []), cookie]);
   return cookie as Ref<T | undefined>;
 }
 
+/**
+ * Real `refreshCookie` only posts a message (BroadcastChannel) that the refs pick up later,
+ * and where the cookie store fires events it does nothing at all. Set `enabled` to model that:
+ * the call becomes a no-op, so a spec can prove a value came from the synchronous jar read.
+ */
+export const deferredRefresh = { enabled: false };
+
 export function refreshCookie(name: string): void {
+  if (deferredRefresh.enabled) {
+    return;
+  }
   for (const cookie of cookieRefs.get(name) ?? []) {
     cookie.value = cookieSeeds[name];
   }
