@@ -3,6 +3,16 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  plugins: [
+    {
+      // Nuxt defines `import.meta.dev`; under bare Vitest (where `define` does not reach
+      // `import.meta.*`) it is undefined, which would leave the dev-only guards, such as the
+      // duplicate-instance warning, untestable.
+      name: "identity:import-meta-dev",
+      transform: code => (code.includes("import.meta.dev") ? code.replaceAll("import.meta.dev", "true") : null),
+    },
+  ],
+
   resolve: {
     alias: {
       "#layers/director-common": fileURLToPath(new URL("../common", import.meta.url)),

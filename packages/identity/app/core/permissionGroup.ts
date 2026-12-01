@@ -24,10 +24,10 @@ type PermissionInput
  * a `permissions.hasFullAccess` reaching a template would render the ref object
  * rather than the boolean.
  */
-export function createIdentityPermissions(
-  user: Readonly<Ref<IdentityUser | undefined>>,
+export function createIdentityPermissions<TUser = IdentityUser>(
+  user: Readonly<Ref<TUser | undefined>>,
   isAuthorized: Readonly<Ref<boolean>>,
-  adapter: IdentityPermissionsAdapter | undefined,
+  adapter: IdentityPermissionsAdapter<TUser> | undefined,
 ) {
   const hasFullAccess = computed(() => {
     const currentUser = user.value;

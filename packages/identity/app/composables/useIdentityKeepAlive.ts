@@ -30,14 +30,16 @@ const serverNoop = {
  * this throws {@link IdentityNotConfiguredError}. The timing and logger come from the instance's
  * keep-alive host. The re-login prompt is a separate seam (`useIdentityRelogin`).
  *
+ * `name` picks the instance (default `"identity"`); each named instance has its own keep-alive host.
+ *
  * Call it once from an app-mounted component (one that has your dialog context) and
  * give it the two paint callbacks. It takes over idle-gating from there: while the
  * user is active the token renews silently, and once they have gone idle a due renewal
  * opens your dialog instead, renewing on `confirm()` or expiring the session when the
  * countdown runs out. Unmounting hands idle-gating and expiry back.
  */
-export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
-  const identity = useIdentity();
+export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions, name?: string) {
+  const identity = useIdentity(name);
   const keepAlive = identity.session.keepAlive;
   if (!keepAlive) {
     throw new IdentityNotConfiguredError(

@@ -14,6 +14,7 @@
  * Tier 0: no Vue, no Nuxt, no store. Everything it touches is passed in: a store hands it
  * `syncTokens` as `reloadTokens` and `readAccessToken` as is.
  */
+import { defaultIdentityName } from "./instanceKeys";
 import type { AccessTokenView } from "./storeContract";
 
 /** The slice of `navigator.locks` this module needs. A FIFO promise queue satisfies it. */
@@ -110,7 +111,11 @@ export function browserLockManager(): LockManagerLike | undefined {
   return (globalThis as { navigator?: { locks?: LockManagerLike } }).navigator?.locks;
 }
 
-/** One lock per identity instance. Phase 1 always passes the default; named instances come later. */
-export function identityLockName(instanceName = "identity"): string {
+/**
+ * One lock per identity instance: instances with different names never wait on each other.
+ * Two instances that deliberately share one refresh cookie must share a lock too: pass both the
+ * same `crossTab.lockName`.
+ */
+export function identityLockName(instanceName: string = defaultIdentityName): string {
   return `directorkit.identity:${instanceName}:token-exchange`;
 }

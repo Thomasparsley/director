@@ -13,15 +13,17 @@ import { useIdentity } from "./useIdentity";
  * the user is back in, `false` if they gave up. It works with or without keep-alive. With no
  * registered handler the answer is "declined" and the session settles locally.
  *
+ * `name` picks the instance (default `"identity"`): each named instance has its own coordinator.
+ *
  * Returns the unregister function, for an app that wants to drop the handler sooner. A server
  * render never prompts, so there nothing is registered.
  */
-export function useIdentityRelogin(handler: ReloginHandler): () => void {
+export function useIdentityRelogin(handler: ReloginHandler, name?: string): () => void {
   if (import.meta.server) {
     return () => {};
   }
 
-  const unregister = useIdentity().session.relogin.register(handler);
+  const unregister = useIdentity(name).session.relogin.register(handler);
   onScopeDispose(unregister);
   return unregister;
 }

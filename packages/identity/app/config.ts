@@ -2,10 +2,12 @@ import type { IdentityApi, IdentityChallengeApi } from "./types/identityApi";
 import type { IdentityPasskeyApi, PasskeyCeremony } from "./types/passkeyApi";
 import type { IdentityPermissionsAdapter } from "./types/permissions";
 import { identityLockName } from "./session/crossTabExchange";
+import { assertIdentityName, defaultIdentityName } from "./session/instanceKeys";
 import type { LockManagerLike } from "./session/crossTabExchange";
 import type { KeepAliveTiming } from "./session/keepAliveHost";
 import { noopIdentityLogger } from "./utils/logger";
 import type { IdentityLogger } from "./utils/logger";
+import type { IdentityUser } from "./types/user";
 
 /**
  * Production defaults for identity timing. Every value is milliseconds unless the
@@ -107,9 +109,16 @@ export interface IdentityCookieNames {
  * });
  * ```
  */
-export interface IdentityOptions {
+export interface IdentityOptions<TUser = IdentityUser> {
+  /**
+   * The instance's name, `"identity"` by default. Every per-app key (the session memo, the cookie
+   * ref memo, the `useState` key, the Nuxt app property, the lock) derives from it, so two
+   * instances with different names share nothing. See `session/instanceKeys.ts`.
+   */
+  name?: string
+
   /** The app's {@link IdentityApi}, a plain object: how the app talks to its backend. */
-  api: IdentityApi
+  api: IdentityApi<TUser>
 
   /** The optional {@link IdentityChallengeApi} for MFA / step-up flows. */
   challengeApi?: IdentityChallengeApi
@@ -133,7 +142,7 @@ export interface IdentityOptions {
   cookies?: Partial<IdentityCookieNames>
 
   /** How to read permissions off the app's user shape. */
-  permissions?: IdentityPermissionsAdapter
+  permissions?: IdentityPermissionsAdapter<TUser>
 
   /** Logger factory (one logger per scope); identity is silent without it. */
   logger?: (scope: string) => IdentityLogger
@@ -148,7 +157,10 @@ export interface IdentityOptions {
 
   /** The cross-tab token exchange: the Web Lock's name and which lock manager to use. */
   crossTab?: {
-    /** Defaults to `identityLockName()`. */
+    /**
+     * Defaults to `identityLockName(name)`. Two instances that deliberately share one refresh
+     * cookie must pass the same `lockName`, or they will not wait on each other.
+     */
     lockName?: string
     /**
      * The lock manager. Omitted: the browser's `navigator.locks` when there is one.
@@ -159,14 +171,16 @@ export interface IdentityOptions {
 }
 
 /** {@link IdentityOptions} with every default applied; what the blocks are built from. */
-export interface ResolvedIdentityOptions {
-  api: IdentityApi
+export interface ResolvedIdentityOptions<TUser = IdentityUser> {
+  /** The instance name; `"identity"` unless the app named it. */
+  name: string
+  api: IdentityApi<TUser>
   challengeApi: IdentityChallengeApi | undefined
   passkeyApi: IdentityPasskeyApi | undefined
   passkeyCeremony: PasskeyCeremony | undefined
   timing: IdentityTimingConfig
   cookies: IdentityCookieNames
-  permissions: IdentityPermissionsAdapter | undefined
+  permissions: IdentityPermissionsAdapter<TUser> | undefined
   /** One logger per scope; the noop logger unless the app supplied one. */
   logger: (scope: string) => IdentityLogger
   /** The keep-alive timing, or `undefined` when the app did not opt in. */
@@ -183,9 +197,11 @@ export interface ResolvedIdentityOptions {
 }
 
 /** Applies the defaults to {@link IdentityOptions}. Pure: it reads nothing but its argument. */
-export function resolveIdentityOptions(options: IdentityOptions): ResolvedIdentityOptions {
+export function resolveIdentityOptions<TUser = IdentityUser>(options: IdentityOptions<TUser>): ResolvedIdentityOptions<TUser> {
+  const name = assertIdentityName(options.name ?? defaultIdentityName);
   const timing = { ...defaultIdentityTiming, ...options.timing };
   return {
+    name,
     api: options.api,
     challengeApi: options.challengeApi,
     passkeyApi: options.passkeyApi,
@@ -203,7 +219,7 @@ export function resolveIdentityOptions(options: IdentityOptions): ResolvedIdenti
         }
       : undefined,
     crossTab: {
-      lockName: options.crossTab?.lockName ?? identityLockName(),
+      lockName: options.crossTab?.lockName ?? identityLockName(name),
       locks: options.crossTab?.locks,
     },
   };
