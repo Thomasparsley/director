@@ -176,7 +176,8 @@ What the instance gives you:
 | `session.bootstrap()` | Resolves the initial session (single-flight; the plugin already calls it) |
 | `session.fetchMe()` / `session.refetchMe()` | (Re)load the current user into the store |
 | `session.recoverAuth()` | Wire into your data layer's auth-error hook (401 interceptor, GraphQL auth exchange) |
-| `session._keepAlive` | Low-level seam behind `useIdentityKeepAlive()` (see below); not part of the public API |
+| `session.relogin` | The re-login coordinator behind `useIdentityRelogin()` (see below) |
+| `session.keepAlive`, `session.lifecycle` | The keep-alive host (only when the options opt in) and the renewal timer |
 
 Compare `SessionStatuses.Authenticated` and friends rather than the bare strings —
 `session/types.ts` exports a const object per state field (`SessionStatuses`,
@@ -473,19 +474,20 @@ user cancels, and when the code does not validate.
 
 ### Keep-alive ("are you still there?")
 
+Keep-alive is **opt-in**. Pass `keepAlive` in your identity options (`true` takes the
+countdown, safety margin and idle threshold from `timing`; an object overrides any of the
+three), and the instance builds the keep-alive host. Without it, idle never blocks renewal and
+`useIdentityKeepAlive()` throws.
+
 The idle-countdown state machine is here and unit-tested; the dialog is yours. Call
 `useIdentityKeepAlive()` once from an app-mounted component that has your dialog
-context, and hand it the two paint callbacks and the timing and logger it should use:
+context, and hand it the two paint callbacks:
 
 ```vue
 <script setup lang="ts">
 const keepAlive = useIdentityKeepAlive({
-  timing: options.timing, // keepAliveCountdownMs, keepAliveSafetyMarginMs, idleAfterMs
-  logger: options.logger("Identity:KeepAlive"),
   openDialog: deadlineMs => openMyCountdownDialog(deadlineMs), // absolute epoch ms
   closeDialog: () => closeMyCountdownDialog(),
-  // Optional: used by recoverAuth() when a refresh cannot rescue the session.
-  promptRelogin: async () => await openMyReloginDialog(),
 });
 
 // Wire your dialog's "I'm still here" button to:
@@ -502,10 +504,18 @@ keeping the user for a re-login prefill. Show your re-login UI off
 `session.status === SessionStatuses.Expired`, and `session.expiredReason` says which
 of the five endings it was.
 
-Until something registers, idle never blocks renewal and an expired session simply
-logs out locally. (`useIdentityKeepAlive` is the supported wiring;
-`identity.session._keepAlive` is the low-level seam underneath it, if you need to
-compose the controller yourself.)
+### Re-login
+
+Re-login is its own seam, and works with or without keep-alive. Register the prompt from a
+component; it is unregistered when the component's scope is disposed:
+
+```ts
+useIdentityRelogin(async (reason) => await openMyReloginDialog(reason)); // true once signed in again
+```
+
+`recoverAuth()` (when a refresh cannot rescue the session) and the expiry handler ask this
+seam to prompt. One pending prompt is shared by every caller. With no handler registered it
+declines, and an expired session simply logs out locally, as it always did.
 
 ## Passkeys (optional)
 

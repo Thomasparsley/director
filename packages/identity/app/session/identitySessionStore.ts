@@ -24,7 +24,15 @@ export function createIdentitySessionStore<TUser = IdentityUser>({
     status: state.status,
     user: state.user,
     isAuthorized: state.isAuthorized,
-    expiresAtMs: computed(() => tokens.sharedExpiryMs.value ?? state.localExpiresAtMs.value),
+    expiresAtMs: computed(() => {
+      const shared = tokens.sharedExpiryMs.value;
+      const local = state.localExpiresAtMs.value;
+      if (shared === null || local === null) {
+        return shared ?? local;
+      }
+      // An expiry the app wrote can be older than the refresh that followed it; take the later.
+      return tokens.expiryWrittenByApp ? Math.max(shared, local) : shared;
+    }),
     expiredReason: state.expiredReason,
     hasAccessToken: tokens.hasAccessToken,
     hasRefreshToken: tokens.hasRefreshToken,

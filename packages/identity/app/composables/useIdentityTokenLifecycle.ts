@@ -1,14 +1,15 @@
-import { useEventListener } from "@vueuse/core";
 import { onScopeDispose, watch } from "vue";
 
+import type { IdentityTokenLifecycle } from "../session/identityInstance";
 import { createTokenLifecycle } from "../session/tokenLifecycle";
 import type { IdentitySessionStore } from "../session/storeContract";
 import type { SessionExpiredReason, SessionRecoveryOutcome } from "../session/types";
 import type { IdentityTimingConfig } from "../config";
+import type { IdentityUser } from "../types/user";
 import type { IdentityLogger } from "../utils/logger";
 
-export interface UseIdentityTokenLifecycleOptions {
-  store: IdentitySessionStore
+export interface UseIdentityTokenLifecycleOptions<TUser = IdentityUser> {
+  store: IdentitySessionStore<TUser>
   /** The refresh lead, minimum delay and retry budget; the rest of the timing is ignored. */
   timing: Pick<IdentityTimingConfig, "refreshLeadMs" | "refreshMinDelayMs" | "refreshMaxRetries" | "refreshRetryBaseMs">
   logger: IdentityLogger
@@ -24,19 +25,24 @@ export interface UseIdentityTokenLifecycleOptions {
   onIdleRefreshDue?: () => void
 }
 
-const serverNoop = {
+const serverNoop: IdentityTokenLifecycle = {
   resume: () => {},
   pause: () => {},
+  resync: () => {},
+  reschedule: () => {},
   refreshNow: () => Promise.resolve(),
+  isActive: false,
 };
 
 /**
- * Production wiring for the token lifecycle: builds `createTokenLifecycle` from
- * the session store and browser wake signals. Timers are suspended in
- * background tabs and during sleep, so we re-evaluate on visibility/focus/online
- * and re-arm whenever the stored expiry changes.
+ * Production wiring for the token lifecycle: builds `createTokenLifecycle` from the session
+ * store and re-arms it whenever the stored expiry changes.
+ *
+ * Timers are suspended in background tabs and during sleep, so the lifecycle also has to be
+ * re-evaluated on visibility/focus/online. That is a separate block, `bindWakeSignals`, so an
+ * instance built without a lifecycle leaves no listener behind.
  */
-export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOptions) {
+export function useIdentityTokenLifecycle<TUser = IdentityUser>(options: UseIdentityTokenLifecycleOptions<TUser>): IdentityTokenLifecycle {
   if (import.meta.server) {
     return serverNoop;
   }
@@ -67,25 +73,12 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
     logger,
   });
 
-  // Default settle: fully log out locally. An app-mounted keep-alive component
-  // replaces this with the `expired` state + keep-alive/re-login dialog.
+  // Default settle: fully log out locally. `createIdentity` passes its own `onExpired`, which
+  // lets an attached keep-alive dialog or a registered re-login prompt take the expiry first.
   function defaultOnExpired(): void {
     store.clearToken();
     store.setAnonymous();
   }
-
-  // Every way a suspended tab can come back. On a phone, hiding the browser and
-  // reopening it minutes later fires `visibilitychange` (and `pageshow` when the page
-  // comes back from the bfcache) — that is the moment to re-check the token instead
-  // of trusting a timer that never ran.
-  useEventListener(document, "visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      lifecycle.resync();
-    }
-  });
-  useEventListener(window, "focus", () => lifecycle.resync());
-  useEventListener(window, "online", () => lifecycle.resync());
-  useEventListener(window, "pageshow", () => lifecycle.resync());
 
   // Re-arm when login/refresh writes a new expiry, or a re-read of the expiry cookie
   // finds another tab's renewal.
@@ -93,9 +86,5 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
 
   onScopeDispose(() => lifecycle.pause());
 
-  return {
-    resume: lifecycle.resume,
-    pause: lifecycle.pause,
-    refreshNow: lifecycle.refreshNow,
-  };
+  return lifecycle;
 }

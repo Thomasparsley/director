@@ -3,6 +3,7 @@ import type { IdentityPasskeyApi, PasskeyCeremony } from "./types/passkeyApi";
 import type { IdentityPermissionsAdapter } from "./types/permissions";
 import { identityLockName } from "./session/crossTabExchange";
 import type { LockManagerLike } from "./session/crossTabExchange";
+import type { KeepAliveTiming } from "./session/keepAliveHost";
 import { noopIdentityLogger } from "./utils/logger";
 import type { IdentityLogger } from "./utils/logger";
 
@@ -137,6 +138,14 @@ export interface IdentityOptions {
   /** Logger factory (one logger per scope); identity is silent without it. */
   logger?: (scope: string) => IdentityLogger
 
+  /**
+   * Opt in to keep-alive: the idle gate and the "are you still there?" dialog seam
+   * (`useIdentityKeepAlive`). `true` takes the countdown, safety margin and idle threshold from
+   * `timing`; an object overrides any of the three. Omitted, the instance builds no keep-alive:
+   * idle never gates renewal and `useIdentityKeepAlive` throws.
+   */
+  keepAlive?: true | Partial<KeepAliveTiming>
+
   /** The cross-tab token exchange: the Web Lock's name and which lock manager to use. */
   crossTab?: {
     /** Defaults to `identityLockName()`. */
@@ -160,24 +169,39 @@ export interface ResolvedIdentityOptions {
   permissions: IdentityPermissionsAdapter | undefined
   /** One logger per scope; the noop logger unless the app supplied one. */
   logger: (scope: string) => IdentityLogger
+  /** The keep-alive timing, or `undefined` when the app did not opt in. */
+  keepAlive: KeepAliveTiming | undefined
   crossTab: {
     lockName: string
-    /** `undefined` means "the browser's lock manager, if any"; `false` means none. */
+    /**
+     * `undefined` means "the browser's lock manager, if any", which is applied where the
+     * assembly is built (`createIdentity`, via `browserLockManager()`), not here, because
+     * resolving options reads no browser global. `false` means none.
+     */
     locks: LockManagerLike | false | undefined
   }
 }
 
 /** Applies the defaults to {@link IdentityOptions}. Pure: it reads nothing but its argument. */
 export function resolveIdentityOptions(options: IdentityOptions): ResolvedIdentityOptions {
+  const timing = { ...defaultIdentityTiming, ...options.timing };
   return {
     api: options.api,
     challengeApi: options.challengeApi,
     passkeyApi: options.passkeyApi,
     passkeyCeremony: options.passkeyCeremony,
-    timing: { ...defaultIdentityTiming, ...options.timing },
+    timing,
     cookies: { ...defaultIdentityCookieNames, ...options.cookies },
     permissions: options.permissions,
     logger: options.logger ?? (() => noopIdentityLogger),
+    keepAlive: options.keepAlive
+      ? {
+          keepAliveCountdownMs: timing.keepAliveCountdownMs,
+          keepAliveSafetyMarginMs: timing.keepAliveSafetyMarginMs,
+          idleAfterMs: timing.idleAfterMs,
+          ...(options.keepAlive === true ? {} : options.keepAlive),
+        }
+      : undefined,
     crossTab: {
       lockName: options.crossTab?.lockName ?? identityLockName(),
       locks: options.crossTab?.locks,

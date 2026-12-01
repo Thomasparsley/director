@@ -103,6 +103,7 @@ export function createInMemoryTokens(): BearerTokens {
     hasAccessToken: computed(() => view.value.present),
     hasRefreshToken: computed(() => viewOf(refreshToken.value, null).present),
     sharedExpiryMs: computed(() => expiresAtMs.value),
+    expiryWrittenByApp: true,
     sync() {},
     readAccessToken: () => view.value,
     clear() {
@@ -191,6 +192,7 @@ export function createWebStorageTokens({ storage, keys }: WebStorageTokensOption
 
   return {
     sharedAcrossTabs: isLocalStorage(storage),
+    expiryWrittenByApp: true,
     hasAccessToken: computed(() => view.value.present),
     hasRefreshToken,
     sharedExpiryMs,

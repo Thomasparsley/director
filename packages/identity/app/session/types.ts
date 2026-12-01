@@ -107,7 +107,7 @@ export const FetchUserOutcomes = {
   Unavailable: "unavailable",
 } as const;
 
-export type FetchUserOutcome
-  = | { readonly status: typeof FetchUserOutcomes.Ok, readonly user: IdentityUser }
+export type FetchUserOutcome<TUser = IdentityUser>
+  = | { readonly status: typeof FetchUserOutcomes.Ok, readonly user: TUser }
     | ({ readonly status: typeof FetchUserOutcomes.Rejected } & LoginFailure)
     | ({ readonly status: typeof FetchUserOutcomes.Unavailable } & LoginFailure);

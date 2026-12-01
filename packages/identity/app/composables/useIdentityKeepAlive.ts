@@ -1,18 +1,12 @@
 import { onScopeDispose, watch } from "vue";
 
+import { IdentityNotConfiguredError } from "../errors/identityError";
 import { createKeepAliveController } from "../session/keepAliveController";
-import type { SessionExpiredReason } from "../session/types";
-
-import type { IdentityTimingConfig } from "../config";
-import type { IdentityLogger } from "../utils/logger";
 
 import { createIdentityActivity } from "./createIdentityActivity";
 import { useIdentity } from "./useIdentity";
 
 export interface UseIdentityKeepAliveOptions {
-  /** The countdown, its safety margin and the idle threshold; the rest of the timing is ignored. */
-  timing: Pick<IdentityTimingConfig, "keepAliveCountdownMs" | "keepAliveSafetyMarginMs" | "idleAfterMs">
-  logger: IdentityLogger
   /**
    * Open the "are you still there?" dialog. Receives the absolute deadline (epoch ms)
    * the countdown runs to — already clamped inside the real token expiry, so a
@@ -21,12 +15,6 @@ export interface UseIdentityKeepAliveOptions {
   openDialog: (deadlineMs: number) => void
   /** Close it again (confirmed, expired, or torn down). */
   closeDialog: () => void
-  /**
-   * Surface the re-login dialog after a transport auth error, resolving `true` once the
-   * user is signed back in and `false` if they gave up. Optional: without it, auth
-   * recovery that cannot self-heal simply leaves the session `expired`.
-   */
-  promptRelogin?: (reason: SessionExpiredReason) => Promise<boolean>
 }
 
 const serverNoop = {
@@ -38,21 +26,32 @@ const serverNoop = {
  * Wires the keep-alive controller into the identity instance — the counterpart of
  * `useIdentityTokenLifecycle`, for the half of the session that needs a dialog.
  *
+ * Keep-alive is opt-in: the instance must have been built with `keepAlive` in its options, or
+ * this throws {@link IdentityNotConfiguredError}. The timing and logger come from the instance's
+ * keep-alive host. The re-login prompt is a separate seam (`useIdentityRelogin`).
+ *
  * Call it once from an app-mounted component (one that has your dialog context) and
  * give it the two paint callbacks. It takes over idle-gating from there: while the
  * user is active the token renews silently, and once they have gone idle a due renewal
  * opens your dialog instead, renewing on `confirm()` or expiring the session when the
- * countdown runs out. Timing is the `timing` the app passes in
- * (`keepAliveCountdownMs`, `keepAliveSafetyMarginMs`, `idleAfterMs`).
+ * countdown runs out. Unmounting hands idle-gating and expiry back.
  */
 export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
+  const identity = useIdentity();
+  const keepAlive = identity.session.keepAlive;
+  if (!keepAlive) {
+    throw new IdentityNotConfiguredError(
+      "keepAlive",
+      "[identity] useIdentityKeepAlive() needs keep-alive, and this identity instance was built "
+      + "without it. Pass `keepAlive: true` (or its timing) in the identity options.",
+    );
+  }
+  // After the check, so a misconfiguration fails on the server render too, not only in the browser.
   if (import.meta.server) {
     return serverNoop;
   }
-
-  const identity = useIdentity();
-  const keepAlive = identity.session._keepAlive;
-  const { isIdle } = createIdentityActivity({ timing: options.timing });
+  const { timing, logger } = keepAlive;
+  const { isIdle } = createIdentityActivity({ timing });
 
   const controller = createKeepAliveController({
     now: () => Date.now(),
@@ -64,21 +63,19 @@ export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
     refreshNow: () => keepAlive.refreshSession(),
     expireSession: reason => keepAlive.expireSession(reason),
     config: {
-      countdownMs: options.timing.keepAliveCountdownMs,
-      safetyMarginMs: options.timing.keepAliveSafetyMarginMs,
+      countdownMs: timing.keepAliveCountdownMs,
+      safetyMarginMs: timing.keepAliveSafetyMarginMs,
     },
-    logger: options.logger,
+    logger,
   });
 
-  // Take over the seams the identity instance left late-bindable: from here on, idle
-  // blocks silent renewal and an expiry runs through the dialog rather than a bare
-  // local logout.
-  keepAlive.setIdleSource(isIdle);
-  keepAlive.setIdleRefreshDueHandler(() => controller.requestKeepAlive());
-  keepAlive.setExpiredHandler(reason => controller.handleExpired(reason));
-  if (options.promptRelogin) {
-    keepAlive.setPromptReloginHandler(options.promptRelogin);
-  }
+  // Take over idle-gating and expiry: from here on, idle blocks silent renewal and an expiry
+  // runs through the dialog rather than the default settle.
+  const detach = keepAlive.attach({
+    isIdle: () => isIdle.value,
+    onIdleRefreshDue: () => controller.requestKeepAlive(),
+    onExpired: reason => controller.handleExpired(reason),
+  });
 
   // Authorization can also drop from outside the countdown — a deliberate logout, a
   // rejected refresh. Tear the dialog down rather than leaving it counting toward an
@@ -90,7 +87,10 @@ export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
     }
   });
 
-  onScopeDispose(() => controller.cancel());
+  onScopeDispose(() => {
+    detach();
+    controller.cancel();
+  });
 
   return {
     /** The user said they are still here: renew and close. */

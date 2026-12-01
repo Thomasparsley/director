@@ -4,7 +4,7 @@ import type { IdentitySessionStore } from "../session/storeContract";
 import type { IdentityPasskeyApi, PasskeyAssertionResponse, PasskeyCeremony } from "../types/passkeyApi";
 import type { IdentityLogger } from "../utils/logger";
 
-import type { IdentitySession } from "./useIdentityAuthentication";
+import type { IdentitySession } from "../session/identityInstance";
 
 export interface CreatePasskeyClientOptions {
   /**

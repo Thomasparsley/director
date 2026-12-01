@@ -59,6 +59,15 @@ export interface IdentityTokens {
   readonly sharedExpiryMs: Readonly<Ref<number | null>>
   /** Synchronous re-read of whatever the view is backed by. */
   sync: () => void
+  /**
+   * True when the app, not the server, writes the expiry this view carries (the in-memory and
+   * web-storage adapters). The app's write is not tied to a refresh: a refresh that reports a
+   * later `refreshAfter` leaves the older shared expiry standing, and a store that always
+   * preferred the shared one would keep scheduling renewals for a moment that has passed. So the
+   * store takes the later of the shared and the tab's own. The cookie adapter leaves this unset:
+   * the server rewrites its marker with every login and refresh, so the shared expiry leads.
+   */
+  readonly expiryWrittenByApp?: boolean
   readAccessToken: () => AccessTokenView
   /** Forgets every token this adapter reports, the refresh token included. */
   clear: () => void

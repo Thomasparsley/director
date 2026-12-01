@@ -82,3 +82,36 @@ describe("resolveIdentityOptions", () => {
     expect(resolveIdentityOptions({ api: makeApi(), crossTab: { locks: false } }).crossTab.locks).toBe(false);
   });
 });
+
+describe("resolveIdentityOptions: keepAlive", () => {
+  const api = () => ({ api: makeApi() });
+
+  it("is off unless the app opts in", () => {
+    expect(resolveIdentityOptions(api()).keepAlive).toBeUndefined();
+  });
+
+  it("takes the keep-alive timing from `timing` for `true`", () => {
+    const options = resolveIdentityOptions({
+      ...api(),
+      timing: { keepAliveCountdownMs: 11, keepAliveSafetyMarginMs: 22, idleAfterMs: 33 },
+      keepAlive: true,
+    });
+
+    expect(options.keepAlive).toEqual({ keepAliveCountdownMs: 11, keepAliveSafetyMarginMs: 22, idleAfterMs: 33 });
+  });
+
+  it("lets an object override any of the three, over `timing` and the defaults", () => {
+    const options = resolveIdentityOptions({ ...api(), timing: { idleAfterMs: 33 }, keepAlive: { keepAliveCountdownMs: 5 } });
+
+    expect(options.keepAlive).toEqual({
+      keepAliveCountdownMs: 5,
+      keepAliveSafetyMarginMs: defaultIdentityTiming.keepAliveSafetyMarginMs,
+      idleAfterMs: 33,
+    });
+  });
+
+  it("leaves the browser's lock manager unresolved: `crossTab.locks` stays undefined", () => {
+    expect(resolveIdentityOptions(api()).crossTab.locks).toBeUndefined();
+    expect(resolveIdentityOptions({ ...api(), crossTab: { locks: false } }).crossTab.locks).toBe(false);
+  });
+});

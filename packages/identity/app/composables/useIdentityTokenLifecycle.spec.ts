@@ -6,6 +6,7 @@ import { defaultIdentityCookieNames, defaultIdentityTiming } from "../config";
 import { createNuxtSessionStore } from "./createNuxtSessionStore";
 import { noopIdentityLogger } from "../utils/logger";
 
+import { bindWakeSignals } from "./bindWakeSignals";
 import { useIdentityTokenLifecycle } from "./useIdentityTokenLifecycle";
 
 const MIN = 60_000;
@@ -47,6 +48,8 @@ describe("useIdentityTokenLifecycle", () => {
       refresh,
       recoverSession: vi.fn(),
     }))!;
+    // The wake listeners are their own block now; an app binds them beside the lifecycle.
+    scope.run(() => bindWakeSignals(lifecycle, { document, window }));
     return { lifecycle, refresh, store, scope };
   }
 
