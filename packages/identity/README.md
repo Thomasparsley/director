@@ -30,41 +30,55 @@ instance and boots the session. Without it `useIdentity()` throws `IdentityInsta
 
 Configuration is **values the app passes in**: an `IdentityOptions` object, normalised by
 `resolveIdentityOptions(options)` (tier 0, no Nuxt import). Only `api` is required;
-everything else has defaults. The app's plugin file hands them to `defineIdentityPlugin`
-(auto-imported from the layer), which resolves them, builds the instance with `createIdentity`,
-bootstraps its session and provides it:
+everything else has defaults. The app's plugin file is a literal `defineNuxtPlugin` whose `setup`
+is `identityPluginSetup(options)` (auto-imported from the layer): it resolves the options, builds
+the instance with `createIdentity`, bootstraps its session and provides it.
 
 ```ts
 // app/plugins/identity.ts
 import { makeIdentityApiClient } from "#layers/director-identity/app/utils/identityApi";
 
-export default defineIdentityPlugin({
-  // REQUIRED — how this app talks to its identity backend. A plain object, not a factory;
-  // the logger the REST client takes is yours to pass in.
-  api: {
-    // The shipped REST client covers /login, /token-refresh and /logout…
-    ...makeIdentityApiClient(identityApiUrl, { logger: makeMyLogger("Identity:Api") }),
-    // …and the app writes only the "who am I" call, in whatever transport it uses.
-    fetchUser: async () => {
-      const me = await fetchMeSomehow(); // REST, GraphQL, anything
-      return me
-        ? { success: true, value: me }
-        : { success: false, error: LoginErrorResults.FailedToFetchMe };
+export default defineNuxtPlugin({
+  name: "identityInstance",
+  enforce: "pre",
+  parallel: true,
+  // dependsOn: ["gqlClient"], // identity after the app's GraphQL client
+  setup: identityPluginSetup({
+    // REQUIRED — how this app talks to its identity backend. A plain object, not a factory;
+    // the logger the REST client takes is yours to pass in.
+    api: {
+      // The shipped REST client covers /login, /token-refresh and /logout…
+      ...makeIdentityApiClient(identityApiUrl, { logger: makeMyLogger("Identity:Api") }),
+      // …and the app writes only the "who am I" call, in whatever transport it uses.
+      fetchUser: async () => {
+        const me = await fetchMeSomehow(); // placeholder: REST, GraphQL, anything
+        return me
+          ? { success: true, value: me }
+          : { success: false, error: LoginErrorResults.FailedToFetchMe };
+      },
     },
-  },
+  }),
 });
 ```
 
-`defineIdentityPlugin(options, pluginOptions?)`:
+(`identityApiUrl`, `makeMyLogger` and `fetchMeSomehow` are placeholders for your own.)
 
-| Plugin option | Default | Meaning |
+**Write the `defineNuxtPlugin({ ... })` call yourself, with `name`, `enforce`, `dependsOn` and
+`parallel` as literals.** Nuxt reads those four out of the source at build time and only from a
+literal `defineNuxtPlugin(...)` call; a helper that wrapped the call would lose them (the plugin
+would run at order 0 instead of `pre`). The layer therefore ships only the `setup`.
+
+`identityPluginSetup(options, setupOptions?)`:
+
+| Setup option | Default | Meaning |
 | --- | --- | --- |
-| `name` | `"identityInstance"` (`"identityInstance:<instanceName>"` for a named instance) | The Nuxt plugin's name, what `dependsOn` refers to |
-| `enforce` | `"pre"` | Nuxt plugin order |
-| `dependsOn` | none | Plugins to wait for, for instance the GraphQL client, or the plugin that resolves a tenant |
-| `parallel` | `true` | Nuxt runs the plugin without making later plugins wait |
-| `instanceName` | `"identity"` | The instance's name (it wins over `options.name`); see Named instances |
+| `instanceName` | `"identity"` | The instance's name (it wins over `options.name`); see Named instances. For a named instance use the plugin `name: "identityInstance:<instanceName>"`, so two identity plugins never share a name |
 | `skipBootstrap` | none | `() => boolean`, checked once when the plugin runs. On `true` the instance is built and provided but its session is not bootstrapped (a parked request, a tenant still resolving) |
+
+The plugin metadata is yours, and the defaults are the ones above: `name` `"identityInstance"`,
+`enforce` `"pre"`, `parallel` `true`. List plugins identity must follow in `dependsOn` (the GraphQL
+client, or the plugin that resolves a tenant). A plugin that calls `useIdentity()` in its own setup
+needs `dependsOn: ["identityInstance"]`.
 
 `options` may also be a function `(nuxtApp) => IdentityOptions`, for options that need the Nuxt
 app (runtime config, a client an earlier plugin provided). To keep the options in
@@ -74,7 +88,7 @@ type the entry with `satisfies IdentityOptions` (the layer deliberately does not
 `nuxt/schema` — a layer ships raw source, and augmentation does not survive being compiled by the
 consumer's program).
 
-The bootstrap policy `defineIdentityPlugin` applies is exported on its own, for an app that
+The bootstrap policy `identityPluginSetup` applies is exported on its own, for an app that
 writes its own plugin: `bootstrapIdentityOnServer(instance, store)` and
 `bootstrapIdentityOnClient(instance, nuxtApp)` (tier 0, `app/session/bootstrapPolicy.ts`).
 
@@ -158,7 +172,7 @@ key derives from it, so two names share no state, no cookie ref, no memo and no 
 
 ```ts
 const bearer = createIdentity(resolveIdentityOptions({ name: "bearer", api, cookies: bearerCookies }));
-// ...provide it on the Nuxt app (a plugin: defineIdentityPlugin(options, { instanceName: "bearer" })) or to a
+// ...provide it on the Nuxt app (a plugin: setup: identityPluginSetup(options, { instanceName: "bearer" })) or to a
 // component subtree (provideIdentity(bearer, "bearer"))
 const identity = useIdentity("bearer");
 const typed = useIdentity<MyBearerUser>("bearer"); // another user shape
@@ -576,17 +590,18 @@ Two options, and neither is set by default — an app that never enables passkey
 is unaffected by any of this.
 
 ```ts
-// app/app.config.ts
+// app/plugins/identity.ts (the options you pass to identityPluginSetup)
+import type { IdentityOptions } from "#layers/director-identity/app/config";
 import { makePasskeyApiClient } from "#layers/director-identity/app/utils/passkeyApi";
 import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
 
-export default defineAppConfig({
-  identity: {
-    api: { /* … */ },
-    passkeyApi: makePasskeyApiClient(identityApiUrl),
-    passkeyCeremony: makePasskeyCeremony(),
-  } satisfies IdentityOptions,
-});
+export const identityOptions = {
+  api: { /* … */ },
+  passkeyApi: makePasskeyApiClient(identityApiUrl),
+  passkeyCeremony: makePasskeyCeremony(),
+} satisfies IdentityOptions;
+
+// export default defineNuxtPlugin({ name: "identityInstance", enforce: "pre", setup: identityPluginSetup(identityOptions) });
 ```
 
 `makePasskeyCeremony` is imported by **your app**, not by the layer, and that is not a

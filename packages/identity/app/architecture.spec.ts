@@ -192,12 +192,27 @@ describe("the app owns its plugin (K5)", () => {
     expect(files.filter(file => /addPlugin/.test(readFileSync(file, "utf8")))).toEqual([]);
   });
 
-  it("defineNuxtPlugin is called in exactly one place, the app-facing defineIdentityPlugin", () => {
+  it("the layer calls defineNuxtPlugin nowhere: the app writes the call, so Nuxt can read its metadata", () => {
     const callers = files
-      .filter(file => /defineNuxtPlugin\(/.test(readFileSync(file, "utf8")))
+      .filter(file => /import[^;]*defineNuxtPlugin/.test(readFileSync(file, "utf8")))
       .map(file => relative(appDir, file));
 
-    expect(callers).toEqual(["composables/defineIdentityPlugin.ts"]);
+    expect(callers).toEqual([]);
+    expect(files.filter(file => /defineIdentityPlugin/.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
+  // Nuxt reads a plugin's `name`, `enforce`, `dependsOn` and `parallel` at build time, only from a
+  // literal `defineNuxtPlugin(...)` call (nuxt `extractMetadata`). The plugin specs call `setup`
+  // directly and cannot see that, so the playground's file is held to the literal form here.
+  it("the playground's identity plugin is a literal defineNuxtPlugin call with enforce: \"pre\"", () => {
+    const source = readFileSync(join(packageRoot, "../../playground/app/plugins/identity.ts"), "utf8")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+    expect(source).toMatch(/export default defineNuxtPlugin\(\{/);
+    expect(source).toMatch(/name: "identityInstance"/);
+    expect(source).toMatch(/enforce: "pre"/);
+    expect(source).toMatch(/parallel: true/);
+    expect(source).toMatch(/setup: identityPluginSetup\(/);
   });
 
   it("the bootstrap policy imports only from session/ and only relatively", () => {

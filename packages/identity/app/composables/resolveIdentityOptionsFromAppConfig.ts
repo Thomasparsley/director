@@ -32,7 +32,7 @@ import { IdentityNotConfiguredError } from "../errors/identityError";
  * the instance a plugin registers. There is one `identity` entry in app config: a second instance
  * that reads it shares its `api` and cookie names, which is the collision the dev warning in
  * `createNuxtSessionStore` reports. Give a named instance its own options instead
- * (`defineIdentityPlugin(options, { instanceName })`).
+ * (`identityPluginSetup(options, { instanceName })`).
  */
 export function resolveIdentityOptionsFromAppConfig(name?: string): ResolvedIdentityOptions {
   const input = (useAppConfig() as { identity?: Partial<IdentityOptions> }).identity;

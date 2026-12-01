@@ -6,7 +6,7 @@ import { makePasskeyMockApi } from "./passkeyMockApi";
 
 /**
  * The playground's identity options, as values. `plugins/identity.ts` passes them to
- * `defineIdentityPlugin`; `usePlaygroundPasskey` resolves the same object for the blocks it builds
+ * `identityPluginSetup`; `usePlaygroundPasskey` resolves the same object for the blocks it builds
  * by hand. One object, so the two cannot drift.
  *
  * The backend is an in-browser mock (demo / demo): the point is the consumer contract. Hand `api`

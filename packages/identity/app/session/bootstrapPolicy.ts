@@ -3,7 +3,7 @@
  *
  * Tier 0: no Nuxt import. The one Nuxt thing the client half touches, the hook registry, is
  * described structurally ({@link BootstrapHost}), so both functions run in a unit spec from
- * fakes. `defineIdentityPlugin` picks the side and calls the matching one; an app that writes
+ * fakes. `identityPluginSetup` picks the side and calls the matching one; an app that writes
  * its own plugin calls them itself.
  *
  * The policy is the one the layer's own plugin always had. Three rules, none of them

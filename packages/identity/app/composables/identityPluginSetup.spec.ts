@@ -9,8 +9,8 @@ import { SessionStatuses } from "../session/types";
 import type { IdentityApi } from "../types/identityApi";
 import type { IdentityUser } from "../types/user";
 
-import { defineIdentityPlugin } from "./defineIdentityPlugin";
-import type { IdentityPluginOptions } from "./defineIdentityPlugin";
+import { identityPluginSetup } from "./identityPluginSetup";
+import type { IdentityPluginSetupOptions } from "./identityPluginSetup";
 import { useIdentity } from "./useIdentity";
 
 const defaults = defaultIdentityCookieNames;
@@ -29,10 +29,6 @@ function makeApi(): Api {
 }
 
 interface DefinedPlugin {
-  name?: string
-  enforce?: string
-  dependsOn?: string[]
-  parallel?: boolean
   setup: (nuxtApp: Record<string, unknown>) => Promise<{ provide: Record<string, unknown> }>
 }
 
@@ -62,49 +58,16 @@ async function run(
   return { nuxtApp, provide, hooks };
 }
 
-function define(options: IdentityOptions | ((nuxtApp: never) => IdentityOptions), plugin?: IdentityPluginOptions) {
-  return defineIdentityPlugin(options as IdentityOptions, plugin);
+/** The plugin as the app writes it: a literal `defineNuxtPlugin` whose `setup` is the helper's. */
+function define(options: IdentityOptions | ((nuxtApp: never) => IdentityOptions), plugin?: IdentityPluginSetupOptions) {
+  return { setup: identityPluginSetup(options as IdentityOptions, plugin) };
 }
 
-describe("defineIdentityPlugin", () => {
+describe("identityPluginSetup", () => {
   beforeEach(() => resetNuxtAppStub());
   afterEach(() => {
     (globalThis as { __identityTestServer?: boolean }).__identityTestServer = undefined;
     vi.restoreAllMocks();
-  });
-
-  describe("registration", () => {
-    it("defaults to today's plugin values: name identityInstance, enforce pre, parallel", () => {
-      const plugin = define({ api: makeApi() }) as unknown as DefinedPlugin;
-
-      expect(plugin.name).toBe("identityInstance");
-      expect(plugin.enforce).toBe("pre");
-      expect(plugin.parallel).toBe(true);
-      expect(plugin.dependsOn).toBeUndefined();
-    });
-
-    it("passes name, enforce, dependsOn and parallel through to Nuxt", () => {
-      const plugin = define({ api: makeApi() }, {
-        name: "myIdentity",
-        enforce: "post",
-        dependsOn: ["gqlClient"],
-        parallel: false,
-      }) as unknown as DefinedPlugin;
-
-      expect(plugin).toMatchObject({ name: "myIdentity", enforce: "post", dependsOn: ["gqlClient"], parallel: false });
-    });
-
-    it("gives a named instance a plugin name of its own, so two plugin files never share one", () => {
-      const plugin = define({ api: makeApi() }, { instanceName: "bearer" }) as unknown as DefinedPlugin;
-
-      expect(plugin.name).toBe("identityInstance:bearer");
-    });
-
-    it("keeps the default plugin name when the instance is named \"identity\" explicitly", () => {
-      const plugin = define({ api: makeApi() }, { instanceName: "identity" }) as unknown as DefinedPlugin;
-
-      expect(plugin.name).toBe("identityInstance");
-    });
   });
 
   describe("providing the instance", () => {

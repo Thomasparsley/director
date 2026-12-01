@@ -66,7 +66,7 @@ export class IdentityInstanceMissingError extends IdentityError {
     super(
       instanceName === defaultIdentityName
         ? "Identity instance not found. The layer registers no plugin of its own: add "
-          + "`app/plugins/identity.ts` with `export default defineIdentityPlugin({ api })`."
+          + "`app/plugins/identity.ts` with `defineNuxtPlugin({ name: \"identityInstance\", enforce: \"pre\", setup: identityPluginSetup({ api }) })`."
         : `Identity instance "${instanceName}" not found. Create it with createIdentity({ name: "${instanceName}", ... }) `
           + "and provide it (the plugin, or provideIdentity) before useIdentity(name) runs.",
     );
