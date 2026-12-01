@@ -1,5 +1,39 @@
 # @directorkit/identity
 
+## 0.5.0
+
+### Minor Changes
+
+- 9211ee7: An opt-in 401 split for token refresh. `makeIdentityApiClient(baseUrl, { refreshRefusals })` takes
+  the backend's codes for "the refresh cookie matched no session" (`stale`) and "the browser sent no
+  refresh cookie" (`missing`), with `readCode` defaulting to a problem-details `code` member, and
+  reports them as the new `RefreshErrorResults.Stale` and `Missing`. The session retries either once,
+  taking the lock again so sibling tabs get a turn in between, and adopts instead of retrying when a
+  sibling renewed the token meanwhile. Only a second `Stale` ends the session: it awaits
+  `api.sendLogoutRequest()` inside the lock so the server drops the dead `Domain=` cookie, then the
+  refresh settles `Expired(RefreshRejected)` and a recovery returns `Rejected` with the cookies
+  cleared. A `Missing` never logs out or clears anything: a final one settles `Expired(RefreshRejected)` with the markers kept. Without `refreshRefusals` every 401 stays `Unauthorized` and
+  nothing changes. The README gains a "401 refusals" section.
+- 34e30d8: One token exchange per browser profile. A forced refresh and a session recovery now run under a
+  Web Lock (`directorkit.identity:identity:token-exchange`), so with several tabs open the refresh
+  token is spent once instead of once per tab. A tab that queued behind a sibling re-reads the
+  cookie jar and, when the expiry cookie is in the future and strictly newer than the one it saw
+  before queueing, adopts it and sends no request; a recovery adopts once an access token is
+  present. Without `navigator.locks` the exchange runs directly, and against a backend that sets no
+  `acc_tkn_exp` the tabs are serialised but each still sends its own request. New (tier 0):
+  `createCrossTabExchange`, `browserLockManager` and `identityLockName`, and an optional `crossTab`
+  dependency on `createIdentitySession` whose default changes nothing.
+
+### Patch Changes
+
+- 23ad167: Read the cookie jar synchronously. `reloadCookie()` and `reloadExpiryCookie()` now copy
+  `document.cookie` into the marker refs before they return, so a sibling tab's renewal is seen
+  on browsers that fire no cookie-store events (Safari, Firefox). The three shared cookie refs are
+  created `readonly`, so assigning one never writes a host-only cookie beside the server's
+  `Domain=` cookie; `clearToken()` expires the three markers through `document.cookie` instead.
+  New: `readJarCookie` and `parseAccessTokenCookie` (tier 0), and `accessCookie` and
+  `adoptSharedExpiry()` on the session store.
+
 ## 0.4.0
 
 ### Minor Changes
