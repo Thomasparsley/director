@@ -53,6 +53,9 @@ function writeMarkerCookies(present: boolean): void {
   const attributes = present ? "path=/" : "path=/; max-age=0";
   document.cookie = `${defaultIdentityCookieNames.hasAccessToken}=true; ${attributes}`;
   document.cookie = `${defaultIdentityCookieNames.hasRefreshToken}=true; ${attributes}`;
+  // The expiry the real server also publishes (epoch ms), so the demo and the E2E run exercise
+  // the expiry-cookie path instead of the refreshAfter fallback.
+  document.cookie = `${defaultIdentityCookieNames.accessTokenExpiry}=${Date.now() + TOKEN_LIFETIME_MS}; ${attributes}`;
 }
 
 export function makeIdentityMockApi(): IdentityApi {

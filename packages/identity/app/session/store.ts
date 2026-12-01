@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import { refreshCookie, useCookie, useNuxtApp, useState } from "#app";
 
-import { parseBooleanCookie, parseEpochMsCookie } from "../core/cookieValue";
+import { parseAccessTokenCookie, parseBooleanCookie, parseEpochMsCookie, readJarCookie } from "../core/cookieValue";
 import { parseExpiry } from "../core/tokenTiming";
 import { useIdentityRuntime } from "../composables/useIdentityRuntime";
 import type { IdentityUser } from "../types/user";
@@ -30,8 +30,13 @@ function useSharedCookie<T = string>(name: string, memoKey: string): Ref<T | und
   // Default must be `undefined`, not "false": a string default would be
   // serialized into the Nuxt payload and override the real cookie written by
   // the login endpoint, so the auth state would never be picked up on hydration.
+  // `readonly`: the identity cookies belong to the server. A writable ref writes
+  // `document.cookie` whenever it is assigned, which would put a host-only cookie next to the
+  // server's `Domain=` one, and the browser then sends both. The store assigns the refs only
+  // to mirror what it read from the jar.
   const cookie = useCookie<T | undefined>(name, {
     default: () => undefined,
+    readonly: true,
   });
   nuxtApp[memoKey] = cookie;
   return cookie;
@@ -71,8 +76,26 @@ export function useSessionStore() {
    */
   const expiresAtMs = computed(() => parseEpochMsCookie(expiryCookieRef.value) ?? state.value.expiresAtMs);
   const expiredReason = computed(() => state.value.expiredReason);
-  const hasAccessToken = computed(() => parseBooleanCookie(cookie.value));
+  /** The access-token marker and the expiry read together; see `parseAccessTokenCookie`. */
+  const accessCookie = computed(() => parseAccessTokenCookie(cookie.value, expiryCookieRef.value));
+  const hasAccessToken = computed(() => accessCookie.value.present);
   const hasRefreshToken = computed(() => parseBooleanCookie(refreshCookieRef.value));
+
+  /**
+   * Copies the three cookies from `document.cookie` into their refs, synchronously. Nuxt's
+   * `refreshCookie` only posts a message that the refs pick up later, and on browsers with no
+   * cookie-store events (Safari, Firefox) a sibling tab's write would stay invisible until then.
+   * Server: there is no jar to read.
+   */
+  function readJar(): void {
+    if (typeof document === "undefined") {
+      return;
+    }
+    const header = document.cookie;
+    cookie.value = readJarCookie(header, cookieNames.hasAccessToken);
+    refreshCookieRef.value = readJarCookie(header, cookieNames.hasRefreshToken);
+    expiryCookieRef.value = readJarCookie(header, cookieNames.accessTokenExpiry);
+  }
 
   function setAuthenticating(): void {
     state.value.status = SessionStatuses.Authenticating;
@@ -110,6 +133,14 @@ export function useSessionStore() {
    * recoverable session, so callers must revoke first.
    */
   function clearToken(): void {
+    if (typeof document !== "undefined") {
+      // Expire the markers ourselves: the refs are read-only and never write the jar. This
+      // cannot remove the server's `Domain=` cookie; callers reach here after the server has
+      // already deleted them.
+      for (const name of [cookieNames.hasAccessToken, cookieNames.hasRefreshToken, cookieNames.accessTokenExpiry]) {
+        document.cookie = `${name}=; Path=/; Max-Age=0`;
+      }
+    }
     cookie.value = undefined;
     refreshCookieRef.value = undefined;
     // The expiry cookie wins over the in-memory one, so a stale one left behind would
@@ -118,20 +149,38 @@ export function useSessionStore() {
     state.value.expiresAtMs = null;
   }
 
-  /** Re-reads every identity cookie from the browser (catches another tab's or the server's writes). */
+  /**
+   * Re-reads every identity cookie from the browser (catches another tab's or the server's
+   * writes). The jar is read synchronously, so the refs are current when this returns;
+   * `refreshCookie` then lets any other ref for the same cookie follow.
+   */
   function reloadCookie(): void {
+    readJar();
     refreshCookie(cookieNames.hasAccessToken);
     refreshCookie(cookieNames.hasRefreshToken);
-    reloadExpiryCookie();
+    refreshCookie(cookieNames.accessTokenExpiry);
   }
 
   /**
-   * Re-reads only the expiry cookie. The token lifecycle calls this right before a timer
-   * refresh: when another tab renewed in the meantime the cookie has moved forward, and the
-   * renewal this tab was about to send is no longer due.
+   * Re-reads only the expiry cookie, synchronously. The token lifecycle calls this right before
+   * a timer refresh: when another tab renewed in the meantime the cookie has moved forward, and
+   * the renewal this tab was about to send is no longer due.
    */
   function reloadExpiryCookie(): void {
+    readJar();
     refreshCookie(cookieNames.accessTokenExpiry);
+  }
+
+  /**
+   * Re-reads the jar and, when it holds a readable expiry, makes that the expiry in state.
+   * With no expiry cookie (a legacy server) state is left alone.
+   */
+  function adoptSharedExpiry(): void {
+    readJar();
+    const sharedMs = parseEpochMsCookie(expiryCookieRef.value);
+    if (sharedMs !== null) {
+      state.value.expiresAtMs = sharedMs;
+    }
   }
 
   return {
@@ -142,6 +191,7 @@ export function useSessionStore() {
     expiredReason,
     hasAccessToken,
     hasRefreshToken,
+    accessCookie,
     setAuthenticating,
     setAuthenticated,
     setAnonymous,
@@ -150,5 +200,6 @@ export function useSessionStore() {
     clearToken,
     reloadCookie,
     reloadExpiryCookie,
+    adoptSharedExpiry,
   };
 }
