@@ -53,7 +53,8 @@ contract. A `SunMoon` theme toggle was added to `app.vue` so color mode is driva
 
 **CI is new too.** The repo had no GitHub Actions at all; `.github/workflows/ci.yml`
 adds the whole ladder (lint → typecheck → unit → build+e2e), cheap gates first,
-Playwright report uploaded on failure.
+Playwright report uploaded on failure. *(Superseded by [ADR-0023](0023-local-ci-signed-off-with-gh-signoff.md):
+the same ladder now runs locally as `lci.yml`; `ci.yml` is gone.)*
 
 ## Consequences
 
