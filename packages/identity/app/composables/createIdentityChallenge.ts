@@ -1,7 +1,7 @@
 import { RateLimitScopes } from "../api/rateLimit";
 import { LoginErrorResults } from "../errors/identityApiErrors";
 import type { ChallengeError, LoginFailure, LoginResult } from "../errors/identityApiErrors";
-import type { useSessionStore } from "../session/store";
+import type { IdentitySessionStore } from "../session/storeContract";
 import type { StepUpChallengeRequest } from "../types/api";
 import type { IdentityChallengeApi } from "../types/identityApi";
 import type { IdentityLogger } from "../utils/logger";
@@ -69,7 +69,7 @@ export interface CreateIdentityChallengeOptions {
   api: IdentityChallengeApi
   logger: IdentityLogger
   /** Only `applyExpiry` is used. */
-  store: Pick<ReturnType<typeof useSessionStore>, "applyExpiry">
+  store: Pick<IdentitySessionStore, "applyExpiry">
   /** Only `authenticate` is used: a completed MFA challenge ends in a user fetch. */
   auth: Pick<IdentitySession, "authenticate">
 }

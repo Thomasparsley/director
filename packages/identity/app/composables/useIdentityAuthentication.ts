@@ -1,8 +1,8 @@
 import { useNuxtApp } from "#app";
 
-import { browserLockManager, createCrossTabExchange } from "../session/crossTabExchange";
+import { browserLockManager, createCrossTabExchange, passThroughCrossTab } from "../session/crossTabExchange";
 import { createIdentitySession } from "../session/sessionService";
-import type { useSessionStore } from "../session/store";
+import type { IdentitySessionStore } from "../session/storeContract";
 import type { ResolvedIdentityOptions } from "../config";
 import type { IdentityApi } from "../types/identityApi";
 import type { IdentityLogger } from "../utils/logger";
@@ -21,7 +21,7 @@ export interface UseIdentityAuthenticationOptions {
   /** The app's API; the state machine's only door to the backend. */
   api: IdentityApi
   logger: IdentityLogger
-  store: ReturnType<typeof useSessionStore>
+  store: IdentitySessionStore
   /** The cross-tab lock name and lock manager; see `IdentityOptions.crossTab`. */
   crossTab: ResolvedIdentityOptions["crossTab"]
 }
@@ -52,14 +52,18 @@ export function useIdentityAuthentication({
     // Only the browser holds the cookie jar a rotated refresh token is written into.
     canRecoverByDefault: () => import.meta.client === true,
     // One token exchange per browser profile. On the server `browserLockManager()` is
-    // `undefined` and the exchange runs directly; `locks: false` opts out everywhere.
-    crossTab: createCrossTabExchange({
-      locks: crossTab.locks === false ? undefined : (crossTab.locks ?? browserLockManager()),
-      lockName: crossTab.lockName,
-      now: () => Date.now(),
-      reloadTokens: () => store.reloadCookie(),
-      readAccessToken: () => store.accessCookie.value,
-    }),
+    // `undefined` and the exchange runs directly; `locks: false` opts out everywhere. A store
+    // whose tokens no other tab can see (`sharedAcrossTabs: false`) has no peer to serialise
+    // against, so its exchanges run as they are.
+    crossTab: store.sharedAcrossTabs
+      ? createCrossTabExchange({
+          locks: crossTab.locks === false ? undefined : (crossTab.locks ?? browserLockManager()),
+          lockName: crossTab.lockName,
+          now: () => Date.now(),
+          reloadTokens: () => store.syncTokens(),
+          readAccessToken: () => store.readAccessToken(),
+        })
+      : passThroughCrossTab,
   });
 
   nuxtApp[SESSION_MEMO_KEY] = session;

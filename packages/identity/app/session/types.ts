@@ -69,9 +69,9 @@ export const SessionRecoveryOutcomes = {
 
 export type SessionRecoveryOutcome = typeof SessionRecoveryOutcomes[keyof typeof SessionRecoveryOutcomes];
 
-export interface SessionState {
+export interface SessionState<TUser = IdentityUser> {
   status: SessionStatus
-  user?: IdentityUser
+  user?: TUser
   /**
    * Absolute epoch-ms of the access token's expiry (server `refreshAfter`), or
    * `null` when unknown (e.g. right after a reload before the first refresh).

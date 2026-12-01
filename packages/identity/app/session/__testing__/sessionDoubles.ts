@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { computed, ref } from "vue";
 
 import { createIdentitySession } from "../sessionService";
-import type { useSessionStore } from "../store";
+import type { IdentitySessionStore } from "../storeContract";
 import { SessionStatuses } from "../types";
 import type { SessionExpiredReason, SessionStatus } from "../types";
 import type { IdentityUser } from "../../types/user";
@@ -73,8 +73,9 @@ export function makeFakeStore() {
     setExpired,
     applyExpiry,
     clearToken,
-    reloadCookie: vi.fn(),
-    reloadExpiryCookie: vi.fn(),
+    sharedAcrossTabs: true,
+    syncTokens: vi.fn(),
+    readAccessToken: vi.fn(() => ({ present: hasToken.value, expiresAtMs: expiresAtMs.value })),
     adoptSharedExpiry: vi.fn(),
   };
 }
@@ -92,7 +93,7 @@ export type FakeApi = ReturnType<typeof makeFakeApi>;
 
 export function makeSession(store: FakeStore, api: FakeApi, fetchUser = vi.fn()) {
   const session = createIdentitySession({
-    store: store as unknown as ReturnType<typeof useSessionStore>,
+    store: store as unknown as IdentitySessionStore,
     api: api as unknown as Parameters<typeof createIdentitySession>[0]["api"],
     fetchUser,
   });

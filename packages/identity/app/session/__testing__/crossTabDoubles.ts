@@ -1,13 +1,17 @@
 import { vi } from "vitest";
-import { computed, ref } from "vue";
 
+import { defaultIdentityCookieNames } from "../../config";
 import { createCrossTabExchange, identityLockName } from "../crossTabExchange";
-import type { AccessTokenView, CrossTabExchange, LockManagerLike } from "../crossTabExchange";
+import type { CrossTabExchange, LockManagerLike } from "../crossTabExchange";
 import { RefreshErrorResults } from "../../errors/identityApiErrors";
+import { createIdentitySessionStore } from "../identitySessionStore";
+import { createSessionState } from "../sessionState";
 import { createIdentitySession } from "../sessionService";
+import type { AccessTokenView, CookieJarPort, IdentitySessionStore } from "../storeContract";
+import { createCookieMarkerTokens, createWebStorageTokens } from "../tokenAdapters";
 
-import { makeFakeApi, makeFakeStore } from "./sessionDoubles";
-import type { FakeApi, FakeStore } from "./sessionDoubles";
+import { makeFakeApi } from "./sessionDoubles";
+import type { FakeApi } from "./sessionDoubles";
 
 /**
  * Doubles for everything that crosses tabs: one lock, one cookie jar, and a token API that
@@ -61,8 +65,45 @@ export interface FakeJar {
   expiresAtMs: number | null
 }
 
+/**
+ * What backs the jar: `cookie` is a plain object behind a fake `CookieJarPort`; `localStorage`
+ * keeps the same three fields in the real `localStorage`, so the stores read what another tab
+ * wrote there. A spec file picks one before it builds anything; the default is `cookie`.
+ */
+export type JarBackend = "cookie" | "localStorage";
+
+let jarBackend: JarBackend = "cookie";
+
+export function selectJarBackend(backend: JarBackend): void {
+  jarBackend = backend;
+}
+
+const storageKeys = { accessToken: "fake.access", refreshToken: "fake.refresh", accessTokenExpiry: "fake.expiry" };
+
+function makeStorageJar(): FakeJar {
+  const flag = (key: string) => ({
+    enumerable: true,
+    get: () => localStorage.getItem(key) !== null,
+    set: (on: boolean) => (on ? localStorage.setItem(key, "token") : localStorage.removeItem(key)),
+  });
+  return Object.defineProperties({} as FakeJar, {
+    present: flag(storageKeys.accessToken),
+    hasRefresh: flag(storageKeys.refreshToken),
+    expiresAtMs: {
+      enumerable: true,
+      get: () => {
+        const raw = localStorage.getItem(storageKeys.accessTokenExpiry);
+        return raw === null ? null : Number(raw);
+      },
+      set: (ms: number | null) =>
+        ms === null ? localStorage.removeItem(storageKeys.accessTokenExpiry) : localStorage.setItem(storageKeys.accessTokenExpiry, String(ms)),
+    },
+  });
+}
+
 export function makeFakeJar(initial: Partial<FakeJar> = {}): FakeJar {
-  return { present: true, hasRefresh: true, expiresAtMs: null, ...initial };
+  const jar = jarBackend === "localStorage" ? makeStorageJar() : ({} as FakeJar);
+  return Object.assign(jar, { present: true, hasRefresh: true, expiresAtMs: null, ...initial });
 }
 
 export function makeFakeClock(startMs = 1_000_000) {
@@ -104,37 +145,70 @@ export function makeJarApi(jar: FakeJar, { clock, lifetimeMs = 30 * 60_000, sets
   return api;
 }
 
+/** The jar as the marker adapter sees it: three cookies, written as the server writes them. */
+function cookiePortOver(jar: FakeJar): CookieJarPort {
+  const { hasAccessToken, hasRefreshToken, accessTokenExpiry } = defaultIdentityCookieNames;
+  return {
+    read: name =>
+      name === hasAccessToken
+        ? (jar.present ? "true" : undefined)
+        : name === hasRefreshToken
+          ? (jar.hasRefresh ? "true" : undefined)
+          : name === accessTokenExpiry && jar.expiresAtMs !== null ? String(jar.expiresAtMs) : undefined,
+    expire(name) {
+      if (name === hasAccessToken) {
+        jar.present = false;
+      }
+      else if (name === hasRefreshToken) {
+        jar.hasRefresh = false;
+      }
+      else if (name === accessTokenExpiry) {
+        jar.expiresAtMs = null;
+      }
+    },
+    notify() {},
+  };
+}
+
+/** The store methods a spec asserts on are spies that still do the real work. */
+const spiedMethods = [
+  "setAuthenticating",
+  "setAuthenticated",
+  "setAnonymous",
+  "setExpired",
+  "applyExpiry",
+  "adoptSharedExpiry",
+  "clearToken",
+  "syncTokens",
+] as const;
+
+export type JarStore = IdentitySessionStore & {
+  [Method in typeof spiedMethods[number]]: ReturnType<typeof vi.fn<IdentitySessionStore[Method]>>
+} & {
+  /** Test-only alias of `readAccessToken()`, from before the store had one. */
+  accessCookie: { readonly value: AccessTokenView }
+};
+
 /**
- * A fake store whose cookie view is a snapshot of the jar, refreshed only by `reloadCookie()`,
- * like the real store's refs: until something reloads, `accessCookie` keeps showing what it saw
- * last, however far the jar has moved on. That staleness is the point.
+ * A real store over the shared jar, built from the real state, adapter and join, with spies on
+ * its methods. Its token view is a snapshot of the jar refreshed only by `syncTokens()`: until
+ * something syncs, `readAccessToken()` keeps showing what it saw last, however far the jar has
+ * moved on. That staleness is the point.
  */
-export function makeJarStore(jar: FakeJar): FakeStore & { accessCookie: { value: AccessTokenView } } {
-  const store = makeFakeStore();
-  const seen = ref<AccessTokenView>({ present: jar.present, expiresAtMs: jar.expiresAtMs });
+export function makeJarStore(jar: FakeJar): JarStore {
+  const tokens = jarBackend === "localStorage"
+    ? createWebStorageTokens({ storage: localStorage, keys: storageKeys })
+    : createCookieMarkerTokens({ names: defaultIdentityCookieNames, jar: cookiePortOver(jar) });
+  const state = createSessionState();
+  state.setAnonymous();
+  const real = createIdentitySessionStore({ state, tokens });
 
-  function sync(): void {
-    seen.value = { present: jar.present, expiresAtMs: jar.expiresAtMs };
-    store.setHasToken(jar.present);
-    store.setHasRefreshToken(jar.hasRefresh);
+  const store: Record<string, unknown> = { ...real };
+  for (const method of spiedMethods) {
+    store[method] = vi.fn(real[method] as (...args: never[]) => unknown);
   }
-
-  store.reloadCookie.mockImplementation(sync);
-  store.reloadExpiryCookie.mockImplementation(sync);
-  store.adoptSharedExpiry.mockImplementation(() => {
-    sync();
-    if (seen.value.expiresAtMs !== null) {
-      store.expiresAtMs.value = seen.value.expiresAtMs;
-    }
-  });
-  const applyExpiry = store.applyExpiry.getMockImplementation()!;
-  store.applyExpiry.mockImplementation((iso: string) => {
-    sync();
-    applyExpiry(iso);
-  });
-  sync();
-
-  return Object.assign(store, { accessCookie: computed(() => seen.value) });
+  Object.defineProperty(store, "accessCookie", { get: () => ({ value: real.readAccessToken() }) });
+  return store as unknown as JarStore;
 }
 
 export interface Tab {
@@ -158,11 +232,11 @@ export function makeTab({ jar, locks, api, clock }: TabOptions): Tab {
     locks,
     lockName: identityLockName(),
     now: clock.now,
-    reloadTokens: () => store.reloadCookie(),
-    readAccessToken: () => store.accessCookie.value,
+    reloadTokens: store.syncTokens,
+    readAccessToken: store.readAccessToken,
   });
   const session = createIdentitySession({
-    store: store as unknown as Parameters<typeof createIdentitySession>[0]["store"],
+    store,
     api: api as unknown as Parameters<typeof createIdentitySession>[0]["api"],
     fetchUser: vi.fn(),
     crossTab: exchange,

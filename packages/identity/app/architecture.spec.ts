@@ -92,3 +92,51 @@ describe("where app config is read", () => {
     expect(survivors).toEqual([]);
   });
 });
+
+describe("the store contract (tier 0)", () => {
+  const tierZero = [
+    "session/storeContract.ts",
+    "session/sessionState.ts",
+    "session/tokenAdapters.ts",
+    "session/identitySessionStore.ts",
+    "session/sessionService.ts",
+    "session/crossTabExchange.ts",
+  ];
+
+  it.each(tierZero)("%s imports no Nuxt, directly or through what it imports", (entry) => {
+    const nuxtImports = relativeClosure(join(appDir, entry)).flatMap(file =>
+      importsOf(file)
+        .filter(specifier => specifier === "#app" || specifier === "#imports" || specifier.startsWith("nuxt"))
+        .map(specifier => `${relative(appDir, file)} imports ${specifier}`),
+    );
+
+    expect(nuxtImports).toEqual([]);
+  });
+
+  it("the Nuxt cookie jar and the Nuxt store are tier 1: they sit outside session/", () => {
+    expect(sourceFiles(appDir).map(file => relative(appDir, file))).toEqual(
+      expect.arrayContaining(["composables/createNuxtCookieJar.ts", "composables/createNuxtSessionStore.ts"]),
+    );
+  });
+
+  it("sessionService, the token lifecycle wiring and the cross-tab exchange import the contract", () => {
+    for (const [file, pattern] of [
+      ["session/sessionService.ts", /import type \{ IdentitySessionStore \} from "\.\/storeContract"/],
+      ["composables/useIdentityTokenLifecycle.ts", /import type \{ IdentitySessionStore \} from "\.\.\/session\/storeContract"/],
+      ["composables/useIdentityAuthentication.ts", /import type \{ IdentitySessionStore \} from "\.\.\/session\/storeContract"/],
+      ["session/crossTabExchange.ts", /import type \{ AccessTokenView \} from "\.\/storeContract"/],
+    ] as const) {
+      expect(readFileSync(join(appDir, file), "utf8"), file).toMatch(pattern);
+    }
+  });
+
+  it("useSessionStore, reloadCookie and reloadExpiryCookie are gone from the store's surface", () => {
+    const files = sourceFiles(appDir);
+    const survivors = files
+      .filter(file => /useSessionStore|reloadExpiryCookie|\.reloadCookie\b|\baccessCookie\b/.test(readFileSync(file, "utf8")))
+      .map(file => relative(appDir, file));
+
+    expect(survivors).toEqual([]);
+    expect(files.map(file => relative(appDir, file))).not.toContain("session/store.ts");
+  });
+});

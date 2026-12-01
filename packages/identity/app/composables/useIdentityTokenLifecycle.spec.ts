@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deferredRefresh, resetNuxtAppStub } from "../../test/nuxtApp";
 import { defaultIdentityCookieNames, defaultIdentityTiming } from "../config";
-import { useSessionStore } from "../session/store";
+import { createNuxtSessionStore } from "./createNuxtSessionStore";
 import { noopIdentityLogger } from "../utils/logger";
 
 import { useIdentityTokenLifecycle } from "./useIdentityTokenLifecycle";
@@ -36,7 +36,7 @@ describe("useIdentityTokenLifecycle", () => {
   });
 
   function build(timing: Partial<typeof defaultIdentityTiming>, refresh = vi.fn().mockResolvedValue(undefined)) {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     markTokensPresent();
     store.applyExpiry(new Date(BASE + 10 * MIN).toISOString());
     const scope = effectScope();

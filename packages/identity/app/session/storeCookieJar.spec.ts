@@ -4,7 +4,7 @@ import { cookieCalls, cookieSeeds, deferredRefresh, resetNuxtAppStub } from "../
 
 import { defaultIdentityCookieNames } from "../config";
 
-import { useSessionStore } from "./store";
+import { createNuxtSessionStore } from "../composables/createNuxtSessionStore";
 
 // happy-dom keeps a real cookie jar behind `document.cookie`, so these specs script it the way
 // another tab or the server would, and run with `refreshCookie` deferred (as in a browser
@@ -18,7 +18,7 @@ function expireJar(): void {
   }
 }
 
-describe("useSessionStore - synchronous cookie jar", () => {
+describe("createNuxtSessionStore - synchronous cookie jar", () => {
   beforeEach(() => {
     resetNuxtAppStub();
     deferredRefresh.enabled = true;
@@ -30,7 +30,7 @@ describe("useSessionStore - synchronous cookie jar", () => {
   });
 
   it("creates the three shared refs as read-only, with an undefined default", () => {
-    useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
 
     expect(cookieCalls.options).toHaveLength(3);
     for (const options of cookieCalls.options) {
@@ -39,42 +39,42 @@ describe("useSessionStore - synchronous cookie jar", () => {
     }
   });
 
-  it("makes a jar write visible straight after reloadCookie, with no refreshCookie round-trip", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+  it("makes a jar write visible straight after syncTokens, with no refreshCookie round-trip", () => {
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     expect(store.hasAccessToken.value).toBe(false);
     expect(store.hasRefreshToken.value).toBe(false);
 
     document.cookie = "has_acc_tkn=true; Path=/";
     document.cookie = "has_rfrsh_tkn=true; Path=/";
     document.cookie = `acc_tkn_exp=${exp}; Path=/`;
-    store.reloadCookie();
+    store.syncTokens();
 
     expect(store.hasAccessToken.value).toBe(true);
     expect(store.hasRefreshToken.value).toBe(true);
     expect(store.expiresAtMs.value).toBe(exp);
-    expect(store.accessCookie.value).toEqual({ present: true, expiresAtMs: exp });
+    expect(store.readAccessToken()).toEqual({ present: true, expiresAtMs: exp });
   });
 
-  it("reloadExpiryCookie reads the jar synchronously", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+  it("syncTokens reads the jar synchronously", () => {
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     document.cookie = `acc_tkn_exp=${exp}; Path=/`;
-    store.reloadExpiryCookie();
+    store.syncTokens();
     expect(store.expiresAtMs.value).toBe(exp);
 
     // Another tab renews.
     document.cookie = `acc_tkn_exp=${exp + 60_000}; Path=/`;
-    store.reloadExpiryCookie();
+    store.syncTokens();
     expect(store.expiresAtMs.value).toBe(exp + 60_000);
   });
 
   it("reads a removed cookie as gone", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     document.cookie = "has_acc_tkn=true; Path=/";
-    store.reloadCookie();
+    store.syncTokens();
     expect(store.hasAccessToken.value).toBe(true);
 
     document.cookie = "has_acc_tkn=; Path=/; Max-Age=0";
-    store.reloadCookie();
+    store.syncTokens();
 
     expect(store.hasAccessToken.value).toBe(false);
   });
@@ -82,44 +82,44 @@ describe("useSessionStore - synchronous cookie jar", () => {
   it("reads the jar under app-configured cookie names", () => {
     resetNuxtAppStub();
     deferredRefresh.enabled = true;
-    const store = useSessionStore({ cookieNames: { ...defaultIdentityCookieNames, accessTokenExpiry: "my_exp" } });
+    const store = createNuxtSessionStore({ cookieNames: { ...defaultIdentityCookieNames, accessTokenExpiry: "my_exp" } });
     document.cookie = `acc_tkn_exp=${exp}; Path=/`;
     document.cookie = `my_exp=${exp + 1}; Path=/`;
 
-    store.reloadCookie();
+    store.syncTokens();
 
     expect(store.expiresAtMs.value).toBe(exp + 1);
   });
 
   it("reports a legacy marker without an expiry as present, with no expiry", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     document.cookie = "has_acc_tkn=true; Path=/";
 
-    store.reloadCookie();
+    store.syncTokens();
 
-    expect(store.accessCookie.value).toEqual({ present: true, expiresAtMs: null });
+    expect(store.readAccessToken()).toEqual({ present: true, expiresAtMs: null });
     expect(store.expiresAtMs.value).toBeNull();
   });
 
   it("still calls refreshCookie so other refs follow", () => {
     // The stub's refreshCookie copies the seed into every ref of that name.
     deferredRefresh.enabled = false;
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     cookieSeeds["acc_tkn_exp"] = exp;
 
-    store.reloadCookie();
+    store.syncTokens();
 
     expect(store.expiresAtMs.value).toBe(exp);
   });
 
   it("never writes document.cookie when the refs are assigned", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     document.cookie = "has_acc_tkn=true; Path=/";
     document.cookie = `acc_tkn_exp=${exp}; Path=/`;
     const writes = vi.spyOn(document, "cookie", "set");
 
-    store.reloadCookie();
-    store.reloadExpiryCookie();
+    store.syncTokens();
+    store.syncTokens();
     store.adoptSharedExpiry();
 
     expect(writes).not.toHaveBeenCalled();
@@ -127,11 +127,11 @@ describe("useSessionStore - synchronous cookie jar", () => {
   });
 
   it("clearToken expires all three cookie names", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     document.cookie = "has_acc_tkn=true; Path=/";
     document.cookie = "has_rfrsh_tkn=true; Path=/";
     document.cookie = `acc_tkn_exp=${exp}; Path=/`;
-    store.reloadCookie();
+    store.syncTokens();
     const writes = vi.spyOn(document, "cookie", "set");
 
     store.clearToken();
@@ -149,7 +149,7 @@ describe("useSessionStore - synchronous cookie jar", () => {
   });
 
   it("adoptSharedExpiry takes the expiry the jar holds", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.applyExpiry("2030-01-01T00:10:00.000Z");
     expect(store.expiresAtMs.value).toBe(Date.parse("2030-01-01T00:10:00.000Z"));
 
@@ -160,7 +160,7 @@ describe("useSessionStore - synchronous cookie jar", () => {
   });
 
   it("adoptSharedExpiry leaves state alone when the jar has no expiry", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.applyExpiry("2030-01-01T00:10:00.000Z");
 
     store.adoptSharedExpiry();
@@ -169,7 +169,7 @@ describe("useSessionStore - synchronous cookie jar", () => {
   });
 
   it("adoptSharedExpiry ignores an unreadable expiry in the jar", () => {
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     store.applyExpiry("2030-01-01T00:10:00.000Z");
     document.cookie = "acc_tkn_exp=soon; Path=/";
 

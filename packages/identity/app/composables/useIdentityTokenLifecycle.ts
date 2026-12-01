@@ -2,13 +2,13 @@ import { useEventListener } from "@vueuse/core";
 import { onScopeDispose, watch } from "vue";
 
 import { createTokenLifecycle } from "../session/tokenLifecycle";
-import type { useSessionStore } from "../session/store";
+import type { IdentitySessionStore } from "../session/storeContract";
 import type { SessionExpiredReason, SessionRecoveryOutcome } from "../session/types";
 import type { IdentityTimingConfig } from "../config";
 import type { IdentityLogger } from "../utils/logger";
 
 export interface UseIdentityTokenLifecycleOptions {
-  store: ReturnType<typeof useSessionStore>
+  store: IdentitySessionStore
   /** The refresh lead, minimum delay and retry budget; the rest of the timing is ignored. */
   timing: Pick<IdentityTimingConfig, "refreshLeadMs" | "refreshMinDelayMs" | "refreshMaxRetries" | "refreshRetryBaseMs">
   logger: IdentityLogger
@@ -50,8 +50,8 @@ export function useIdentityTokenLifecycle(options: UseIdentityTokenLifecycleOpti
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     getExpiryMs: () => store.expiresAtMs.value,
     hasToken: () => store.hasAccessToken.value,
-    reloadCookie: () => store.reloadCookie(),
-    reloadExpiry: () => store.reloadExpiryCookie(),
+    reloadCookie: () => store.syncTokens(),
+    reloadExpiry: () => store.syncTokens(),
     refresh: options.refresh,
     canRecoverSession: () => store.hasRefreshToken.value,
     recoverSession: options.recoverSession,
