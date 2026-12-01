@@ -1,6 +1,7 @@
 import { useNuxtApp } from "#app";
 
-import { createIdentitySession } from "../session/sessionService";
+import { browserLockManager, createCrossTabExchange, identityLockName } from "../session/crossTabExchange";
+import { createIdentitySession }from "../session/sessionService";
 import { useSessionStore } from "../session/store";
 
 import { useIdentityRuntime } from "./useIdentityRuntime";
@@ -38,6 +39,15 @@ export function useIdentityAuthentication(): IdentitySession {
     logger: runtime.logger("Identity:Auth"),
     // Only the browser holds the cookie jar a rotated refresh token is written into.
     canRecoverByDefault: () => import.meta.client === true,
+    // One token exchange per browser profile. On the server `browserLockManager()` is
+    // `undefined` and the exchange runs directly.
+    crossTab: createCrossTabExchange({
+      locks: browserLockManager(),
+      lockName: identityLockName(),
+      now: () => Date.now(),
+      reloadTokens: () => store.reloadCookie(),
+      readAccessToken: () => store.accessCookie.value,
+    }),
   });
 
   nuxtApp[SESSION_MEMO_KEY] = session;

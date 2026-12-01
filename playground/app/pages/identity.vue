@@ -37,6 +37,20 @@ async function signOut() {
   await identity.logout();
 }
 
+// A forced refresh, as the keep-alive dialog's "stay signed in" sends it. With several tabs open the
+// layer serialises these behind a Web Lock, so the mock backend sees one request per browser profile.
+const refreshStatus = ref<"idle" | "refreshing" | "done">("idle");
+
+async function refreshNow() {
+  refreshStatus.value = "refreshing";
+  try {
+    await identity.session._keepAlive.refreshSession();
+  }
+  finally {
+    refreshStatus.value = "done";
+  }
+}
+
 /**
  * The passkey demo.
  *
@@ -144,6 +158,14 @@ function describe(error: PasskeyErrorResults): string {
         </DButton>
 
         <DButton
+          data-testid="refresh-session"
+          :disabled="refreshStatus === 'refreshing'"
+          @click="refreshNow"
+        >
+          Refresh session
+        </DButton>
+
+        <DButton
           v-if="passkeySupported"
           data-testid="passkey-enrol"
           :disabled="passkeyBusy"
@@ -153,6 +175,14 @@ function describe(error: PasskeyErrorResults): string {
         </DButton>
       </div>
     </template>
+
+    <p
+      v-if="refreshStatus !== 'idle'"
+      data-testid="refresh-status"
+      class=":uno: text-sm vtext-2"
+    >
+      Refresh: {{ refreshStatus }}
+    </p>
 
     <div
       v-if="passkeyStatus"
