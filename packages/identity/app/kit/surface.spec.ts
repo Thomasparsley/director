@@ -300,13 +300,13 @@ describe("the playground proves the surface", () => {
   // Nuxt auto-imports everything exported from `app/composables/**`, kit export or not, so the
   // import grep above cannot see a composable used with no import line. This one can.
   it("uses no identity composable that is not a kit export, through auto-import", () => {
-    const composables = join(appDir, "composables");
-    const exported = readdirSync(composables)
+    // Nuxt auto-imports the exports of `app/composables/**` and `app/utils/**` alike.
+    const exported = ["composables", "utils"].flatMap(dir => readdirSync(join(appDir, dir))
       .filter(file => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
-      .flatMap(file => [...readFileSync(join(composables, file), "utf8").matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map(match => match[1]!));
+      .flatMap(file => [...readFileSync(join(appDir, dir, file), "utf8").matchAll(/^export (?:async )?(?:function|const|class) (\w+)/gm)].map(match => match[1]!)));
     const nonKit = exported.filter(name => !(name in nuxt));
 
-    expect(nonKit, "the check is not vacuous").toEqual(expect.arrayContaining(["useIdentityAuthentication", "useIdentityTokenLifecycle"]));
+    expect(nonKit, "the check is not vacuous").toEqual(expect.arrayContaining(["useIdentityAuthentication", "useIdentityTokenLifecycle", "noopIdentityLogger"]));
 
     const offenders = files.flatMap((file) => {
       const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

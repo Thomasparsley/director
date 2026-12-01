@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import * as challenge from "./challenge";
@@ -104,6 +105,33 @@ describe("the README block table", () => {
     const documented = typeRows.find(row => row.barrel === barrel)?.types.sort();
 
     expect(documented).toEqual(typeExportsOf(barrel).sort());
+  });
+});
+
+describe("the README's TypeScript snippets", () => {
+  // A full typecheck would need a fixture for every placeholder (`fetchMeSomehow`, `myApi`, ...), so
+  // this checks what needs none: every ```ts block must parse. A block that is deliberately not
+  // valid TypeScript is marked by `<!-- fragment -->` on the line before its fence.
+  const blocks = [...readme.matchAll(/(<!-- fragment -->\n)?```ts\n([\s\S]*?)```/g)]
+    .filter(match => match[1] === undefined)
+    .map(match => match[2]!);
+
+  it("has snippets to read", () => {
+    expect(blocks.length).toBeGreaterThan(15);
+  });
+
+  it("every one is syntactically valid TypeScript", () => {
+    for (const code of blocks) {
+      const result = ts.transpileModule(code, {
+        reportDiagnostics: true,
+        compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+      });
+
+      expect(
+        (result.diagnostics ?? []).map(d => ts.flattenDiagnosticMessageText(d.messageText, "\n")),
+        code.split("\n").slice(0, 3).join(" | "),
+      ).toEqual([]);
+    }
   });
 });
 

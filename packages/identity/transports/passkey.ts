@@ -103,9 +103,10 @@ function classify(error: unknown): PasskeyErrorResults {
  * The three functions above as one object, for `IdentityOptions.passkeyCeremony`:
  *
  * ```ts
- * identity: {
+ * const identityOptions = {
+ *   api,
  *   passkeyCeremony: makePasskeyCeremony(),
- * }
+ * } satisfies IdentityOptions;
  * ```
  */
 export function makePasskeyCeremony(): PasskeyCeremony {

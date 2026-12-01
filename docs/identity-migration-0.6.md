@@ -23,8 +23,8 @@ Two things to know before you read the table:
 
 ### ADR-0024: The identity layer is a kit, not an installation
 
-**Status.** Accepted. Implementation is tracked by the epic
-[#9](https://github.com/Thomasparsley/director/issues/9); the table below tracks each change.
+**Status.** Accepted, shipped in 0.6.0. Implementation was tracked by the epic
+[#9](https://github.com/Thomasparsley/director/issues/9); the table below records each change.
 ADR-0019 is not part of this repository any more, so it is referenced here by name only.
 
 **Context.** ADR-0019 shaped `@directorkit/identity` as an installation. The app extends the

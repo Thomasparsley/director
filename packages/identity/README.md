@@ -144,8 +144,12 @@ the interface from scratch; the session state machine only ever calls these four
 ### Optional configuration
 
 ```ts
-const identityOptions = {
-  api: /* ... */,
+import type { IdentityOptions } from "#layers/director-identity/app/kit/config";
+import { makeIdentityChallengeApiClient } from "#layers/director-identity/app/kit/transport";
+
+// Placeholders, yours: myApi (an IdentityApi), identityApiUrl, makeMyLogger.
+export const identityOptions = {
+  api: myApi,
 
   // MFA / step-up challenge flows (createIdentityChallenge needs it).
   // makeIdentityChallengeApiClient ships the default /challenge/* REST client.
@@ -292,8 +296,8 @@ non-Nuxt project can use them; a spec holds that.
 **Paths outside `app/kit/**` are unsupported and free to move**, with one exception:
 `#layers/director-identity/transports/passkey` (see [Passkeys](#passkeys-optional)). That includes the
 auto-imported composables that are not kit exports (`useIdentityAuthentication`,
-`useIdentityTokenLifecycle`, `useIdentityRememberMe`): they are the layer's own plumbing, they appear
-in your auto-imports only because Nuxt scans `app/composables/**`, and they may change in any release.
+`useIdentityTokenLifecycle`, `useIdentityRememberMe`, `warnOnSharedCookieNames`, `noopIdentityLogger`): they are the layer's own plumbing, they appear
+in your auto-imports only because Nuxt scans `app/composables/**` and `app/utils/**`, and they may change in any release.
 The kit's own composables (`useIdentity`, `useIdentityRelogin`, `useIdentityKeepAlive`) are supported
 as auto-imports too, but import them from `app/kit/nuxt` and the dependency is visible. The
 playground imports identity from `app/kit/**` and that one path only, and a spec holds it.
@@ -512,7 +516,7 @@ queued behind a sibling adopts the sibling's renewal instead of sending a reques
 
 - Have the backend set the `acc_tkn_exp` cookie (epoch milliseconds), because adoption needs it; see
   [Many tabs](#many-tabs).
-- Leave `crossTab` unset. `crossTab: false` turns the lock off; `crossTab: { lockName }` renames it.
+- Leave `crossTab` unset. `crossTab: { locks: false }` turns the lock off; `crossTab: { lockName }` renames it.
 - Two instances on one refresh cookie pass the same `lockName`.
 
 If you assemble an instance by hand, wire the exchange yourself and hand it to the session:
@@ -834,22 +838,29 @@ logger, and the two session calls it needs. `store` has to offer `applyExpiry` a
 offer `authenticate`; the instance's `session.adopt` has both, so it can be passed for each.
 
 ```ts
+import { resolveIdentityOptions } from "#layers/director-identity/app/kit/config";
+import { createIdentityChallenge, useIdentity } from "#layers/director-identity/app/kit/nuxt";
+
+import { identityOptions } from "../utils/identityOptions";
+
 const identity = useIdentity();
 const resolved = resolveIdentityOptions(identityOptions);
 const { completeMfaChallenge, createStepUpChallenge, completeStepUpChallenge }
   = createIdentityChallenge({
-    api: resolved.challengeApi, // from resolveIdentityOptions(identityOptions)
+    api: resolved.challengeApi!, // required here: a missing challenge API is the app's wiring mistake
     logger: resolved.logger("Identity:Challenge"),
-    store: identity.session.adopt,
-    auth: identity.session.adopt,
+    store: identity.session.adopt, // needs only applyExpiry
+    auth: identity.session.adopt, // needs only authenticate
   });
 
-// After login returned MFA_REQUIRED:
+// After login returned MFA_REQUIRED (challengeId and code come from your MFA dialog):
 await completeMfaChallenge(challengeId, code); // validates + consumes, then loads the user
 
 // Step-up for a sensitive action while already authenticated:
 const challenge = await createStepUpChallenge({ purpose: "unlock" });
-await completeStepUpChallenge(challenge.value.challengeId, code);
+if (challenge.success) {
+  await completeStepUpChallenge(challenge.value.challengeId, code);
+}
 ```
 
 A step-up request is `{ purpose: string, value?: string }`. The backend binds the
