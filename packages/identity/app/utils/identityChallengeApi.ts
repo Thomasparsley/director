@@ -7,6 +7,7 @@ import type {
   ConsumeChallengeResult,
   CreateStepUpChallengeResponse,
   CreateStepUpChallengeResult,
+  StepUpChallengeRequest,
   ValidateAndConsumeChallengeResult,
   ValidateChallengeResult,
 } from "../types/api";
@@ -73,14 +74,18 @@ export function makeIdentityChallengeApiClient(baseUrl: string, deps?: IdentityC
   const urls = makeChallengeEndpointUrls(baseUrl);
   const fetcher = deps?.fetcher ?? executeRequest;
 
-  async function sendCreateStepUpChallengeRequest(purpose: string): Promise<CreateStepUpChallengeResult> {
+  async function sendCreateStepUpChallengeRequest(request: StepUpChallengeRequest): Promise<CreateStepUpChallengeResult> {
     logger.debug(`Sending create step-up challenge to ${urls.mfa}`);
 
     let response: Response;
     try {
       response = await fetcher(urls.mfa, {
         method: "post",
-        body: JSON.stringify({ purpose }),
+        // `value` is left out when undefined, so a purpose-only request keeps the body it
+        // always had.
+        body: JSON.stringify(request.value === undefined
+          ? { purpose: request.purpose }
+          : { purpose: request.purpose, value: request.value }),
       });
     }
     catch (error) {

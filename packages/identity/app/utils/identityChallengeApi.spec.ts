@@ -27,7 +27,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("posts the purpose to the MFA challenge endpoint", async () => {
     const { api, fetcher } = makeClient(jsonResponse({ challengeId, mfaType: "Totp" }, 200));
 
-    await api.sendCreateStepUpChallengeRequest("change-password");
+    await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(fetcher).toHaveBeenCalledWith(`${baseUrl}/challenge/mfa`, {
       method: "post",
@@ -35,10 +35,29 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
     });
   });
 
+  it("posts the purpose and the value when the request has one", async () => {
+    const { api, fetcher } = makeClient(jsonResponse({ challengeId, mfaType: "Totp" }, 200));
+
+    await api.sendCreateStepUpChallengeRequest({ purpose: "delete-user", value: "user-7" });
+
+    expect(fetcher).toHaveBeenCalledWith(`${baseUrl}/challenge/mfa`, {
+      method: "post",
+      body: JSON.stringify({ purpose: "delete-user", value: "user-7" }),
+    });
+  });
+
+  it("leaves the value out of the body when it is undefined", async () => {
+    const { api, fetcher } = makeClient(jsonResponse({ challengeId, mfaType: "Totp" }, 200));
+
+    await api.sendCreateStepUpChallengeRequest({ purpose: "delete-user", value: undefined });
+
+    expect(fetcher.mock.calls[0]![1].body).toBe("{\"purpose\":\"delete-user\"}");
+  });
+
   it("returns the created challenge on 200", async () => {
     const { api } = makeClient(jsonResponse({ challengeId, mfaType: "Totp" }, 200));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: true, value: { challengeId, mfaType: "Totp" } });
   });
@@ -46,7 +65,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("fails with ChallengeFailed when a 200 body cannot be parsed", async () => {
     const { api } = makeClient(new Response("not json", { status: 200 }));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.challengeFailed() });
   });
@@ -54,7 +73,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("fails with ChallengeFailed on 409, which means no MFA method is configured", async () => {
     const { api } = makeClient(new Response(null, { status: 409 }));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.challengeFailed() });
   });
@@ -62,7 +81,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("fails with ChallengeFailed on 401, which means the session is gone rather than the code", async () => {
     const { api } = makeClient(new Response(null, { status: 401 }));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.challengeFailed() });
   });
@@ -70,7 +89,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("fails with ChallengeExpired on any other status", async () => {
     const { api } = makeClient(new Response(null, { status: 404 }));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.challengeExpired() });
   });
@@ -78,7 +97,7 @@ describe("makeIdentityChallengeApiClient sendCreateStepUpChallengeRequest", () =
   it("fails with NetworkError when the fetcher rejects", async () => {
     const { api } = makeClient(new Error("network down"));
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.networkError() });
   });
@@ -324,7 +343,7 @@ describe("makeIdentityChallengeApiClient transport refusals", () => {
     timeout.name = "TimeoutError";
     const { api } = makeClient(timeout);
 
-    const result = await api.sendCreateStepUpChallengeRequest("change-password");
+    const result = await api.sendCreateStepUpChallengeRequest({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: ChallengeErrors.requestTimedOut() });
   });

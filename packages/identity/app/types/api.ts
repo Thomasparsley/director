@@ -46,6 +46,9 @@ export type ConsumeChallengeResult = Result<ChallengeLoginOkResponse, ChallengeE
 export type ValidateAndConsumeChallengeRequest = { challengeId: string, code: string };
 export type ValidateAndConsumeChallengeResult = Result<ChallengeLoginOkResponse, ChallengeError>;
 
-// Challenge — authenticated step-up: create an MFA challenge for the current user
+// Challenge — authenticated step-up: create an MFA challenge for the current user.
+// The backend binds the challenge to `purpose:value`, so an approval can only be spent on
+// the action (`purpose`) and, when given, the target (`value`) it was created for.
+export type StepUpChallengeRequest = { purpose: string, value?: string };
 export type CreateStepUpChallengeResponse = { challengeId: string, mfaType: string };
 export type CreateStepUpChallengeResult = Result<CreateStepUpChallengeResponse, ChallengeError>;

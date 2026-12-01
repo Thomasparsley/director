@@ -2,6 +2,7 @@ import { RateLimitScopes } from "../api/rateLimit";
 import { LoginErrorResults } from "../errors/identityApiErrors";
 import type { ChallengeError, LoginFailure, LoginResult } from "../errors/identityApiErrors";
 import type { useSessionStore } from "../session/store";
+import type { StepUpChallengeRequest } from "../types/api";
 import type { IdentityChallengeApi } from "../types/identityApi";
 import type { IdentityLogger } from "../utils/logger";
 
@@ -107,8 +108,8 @@ export function createIdentityChallenge({ api, logger, store, auth }: CreateIden
    * Creates an MFA step-up challenge for the already-authenticated user.
    * Returns the challenge id + type to drive the OTP dialog.
    */
-  async function createStepUpChallenge(purpose: string): Promise<LoginResult<{ challengeId: string, mfaType: string }>> {
-    const result = await api.sendCreateStepUpChallengeRequest(purpose);
+  async function createStepUpChallenge(request: StepUpChallengeRequest): Promise<LoginResult<{ challengeId: string, mfaType: string }>> {
+    const result = await api.sendCreateStepUpChallengeRequest(request);
 
     if (!result.success) {
       logger.warn("Step-up challenge creation failed", result.error.kind);
