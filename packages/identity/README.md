@@ -220,6 +220,36 @@ The name defaults to `acc_tkn_exp`; set `cookies.accessTokenExpiry` if your back
 another one. The value must be milliseconds, not seconds — a seconds value parses as a
 date in 1970, reads as long expired, and sends every wake through session recovery.
 
+### Many tabs
+
+Refresh tokens rotate, so every exchange spends the token once. A forced refresh (the
+keep-alive dialog's "stay signed in", auth recovery), a wake resync and a session recovery
+would each do that once **per open tab**, and one rotation that races or loses its cookie
+kills the session for all of them. The layer therefore runs every exchange under a Web Lock,
+`directorkit.identity:identity:token-exchange`, so the tabs of one browser profile take turns:
+
+- **Adopt, do not repeat.** A tab that queued behind a sibling re-reads the cookie jar once it
+  holds the lock. If the expiry cookie is now in the future **and strictly newer** than the one
+  it saw before queueing, the sibling already renewed: the tab adopts that expiry and sends no
+  request. A recovery adopts as soon as a usable access token is present, with the same
+  `Recovered` outcome as if it had traded the token itself.
+- **A forced refresh nobody advanced still goes out.** The comparison is against the jar as it
+  was before queueing, so an expiry far in the future, or an old sibling refresh a stale ref
+  missed, is not mistaken for a new one.
+- **Adoption needs the expiry cookie** (see above). Against a backend that sets no
+  `acc_tkn_exp` the lock still serialises the exchanges, but each tab then sends its own
+  request, one after another.
+- **No Web Locks, no lock.** Where `navigator.locks` does not exist (old browsers, insecure
+  origins, the server) the exchange runs directly, exactly as before.
+- **Per origin.** Locks, like cookies, are scoped to the origin: `example.com` and
+  `www.example.com` do not share one, and the layer does not try to bridge them.
+
+If you build on the tier-0 pieces instead of the Nuxt wiring: `createCrossTabExchange`,
+`browserLockManager` and `identityLockName` live in `app/session/crossTabExchange.ts`, and
+`createIdentitySession` takes the exchange as `crossTab` (the default runs everything directly).
+`runExclusive` is **not re-entrant**: no exchange may call another from inside the lock, or it
+queues behind itself and never settles.
+
 ### Three states, not two
 
 `isAuthorized` answers "is this a logged-in user?", and answers `false` for BOTH "no"

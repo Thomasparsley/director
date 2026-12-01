@@ -19,8 +19,25 @@ const TOKEN_LIFETIME_MS = 30 * 60_000;
 // the "authenticating" state visible in the demo as a bonus.
 const SIMULATED_LATENCY_MS = 150;
 
-function simulateLatency(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, SIMULATED_LATENCY_MS));
+function simulateLatency(ms = SIMULATED_LATENCY_MS): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// A refresh is slow enough that a sibling tab clicking "at the same moment" is certain to queue
+// behind it, so the cross-tab E2E does not depend on scheduler luck.
+const REFRESH_LATENCY_MS = 500;
+
+/**
+ * How many refresh requests this browser profile has sent. `localStorage` is shared by every tab
+ * of the origin, so the cross-tab E2E reads one number however many pages it opened.
+ */
+export const REFRESH_CALLS_KEY = "identity-mock:refresh-calls";
+
+function countRefreshCall(): void {
+  if (import.meta.server) {
+    return;
+  }
+  localStorage.setItem(REFRESH_CALLS_KEY, String(Number(localStorage.getItem(REFRESH_CALLS_KEY) ?? 0) + 1));
 }
 
 const demoUser = {
@@ -71,7 +88,8 @@ export function makeIdentityMockApi(): IdentityApi {
     },
 
     sendRefreshAccessTokenRequest: async () => {
-      await simulateLatency();
+      countRefreshCall();
+      await simulateLatency(REFRESH_LATENCY_MS);
       if (!hasSession()) {
         return { success: false, error: RefreshErrorResults.Unauthorized };
       }

@@ -75,6 +75,7 @@ export function makeFakeStore() {
     clearToken,
     reloadCookie: vi.fn(),
     reloadExpiryCookie: vi.fn(),
+    adoptSharedExpiry: vi.fn(),
   };
 }
 
