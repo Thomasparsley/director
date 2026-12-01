@@ -73,11 +73,6 @@ Batteries included under `validators/` — `requiredValidator`, `emailValidator`
 `arrayEmptyAsNullTransformer`, `objectEmptyAsNullTransformer`,
 `numberEnsureTransformer`.
 
-## Documentation
-
-The model is specified in the [repo's ADRs](https://github.com/Thomasparsley/director/tree/main/docs/adr):
-0010 (the forms model) first, then 0011 – 0014.
-
 ## License
 
 MIT © Tomáš Petržela

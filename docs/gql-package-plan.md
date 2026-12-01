@@ -4,7 +4,7 @@
 32 integration specs against a real Nuxt server (HTTP + WebSocket), and a playground demo
 with 5 E2E specs, and typechecks with the rest of the graph. The
 decisions behind it — and the upstream defects fixed on the way — are recorded in
-[ADR-0021](adr/0021-the-gql-layer.md); the consumer-facing documentation is
+this plan; the consumer-facing documentation is
 [`packages/gql/README.md`](../packages/gql/README.md).
 
 This file keeps the part that is still ahead: **moving an existing app off its own
@@ -78,7 +78,7 @@ Two design points differ from the original plan, both for the better:
 ## Still open
 
 - ~~Subscriptions have no E2E.~~ Resolved: they are covered by the integration tier
-  ([ADR-0022](adr/0022-integration-tests-against-a-real-nuxt-server.md)), which runs a real
+  (`pnpm test:integration`), which runs a real
   `graphql-ws` server over a real socket in `packages/gql/test/fixture` — including the
   teardown assertion only the server can make. The playground still has no subscription
   demo, which is a demo gap rather than a coverage one.

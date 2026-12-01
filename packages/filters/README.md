@@ -68,8 +68,7 @@ its param on unmount unless you set `queryDestroy: false`. Enabling storage mean
 
 ## Documentation
 
-See [ADR-0015](https://github.com/Thomasparsley/director/blob/main/docs/adr/0015-a-filter-is-a-formgroup.md)
-for why a filter is modelled as a form group rather than its own abstraction.
+A filter is modelled as a form group rather than as its own abstraction.
 
 ## License
 

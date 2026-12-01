@@ -73,11 +73,6 @@ resolved once, centrally, rather than each entry deciding for itself (ADR-0016);
 `useProvideIsDirector()` let a component tell whether it is rendering inside the
 shell.
 
-## Documentation
-
-See the [repo's ADRs](https://github.com/Thomasparsley/director/tree/main/docs/adr),
-in particular 0016 (AppShell is layout only).
-
 ## License
 
 MIT © Tomáš Petržela
