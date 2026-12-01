@@ -31,12 +31,14 @@ instance and boots the session. Without it `useIdentity()` throws `IdentityInsta
 Configuration is **values the app passes in**: an `IdentityOptions` object, normalised by
 `resolveIdentityOptions(options)` (tier 0, no Nuxt import). Only `api` is required;
 everything else has defaults. The app's plugin file is a literal `defineNuxtPlugin` whose `setup`
-is `identityPluginSetup(options)` (auto-imported from the layer): it resolves the options, builds
+is `identityPluginSetup(options)` (from `app/kit/nuxt`): it resolves the options, builds
 the instance with `createIdentity`, bootstraps its session and provides it.
 
 ```ts
 // app/plugins/identity.ts
-import { makeIdentityApiClient } from "#layers/director-identity/app/utils/identityApi";
+import { LoginErrorResults } from "#layers/director-identity/app/kit/errors";
+import { identityPluginSetup } from "#layers/director-identity/app/kit/nuxt";
+import { makeIdentityApiClient } from "#layers/director-identity/app/kit/transport";
 
 export default defineNuxtPlugin({
   name: "identityInstance",
@@ -90,7 +92,7 @@ consumer's program).
 
 The bootstrap policy `identityPluginSetup` applies is exported on its own, for an app that
 writes its own plugin: `bootstrapIdentityOnServer(instance, store)` and
-`bootstrapIdentityOnClient(instance, nuxtApp)` (tier 0, `app/session/bootstrapPolicy.ts`).
+`bootstrapIdentityOnClient(instance, nuxtApp)` (both from `app/kit/nuxt`).
 
 ### The `IdentityApi` interface
 
@@ -154,7 +156,7 @@ The layer stores the user opaquely; declare its real shape by augmenting the
 
 ```ts
 // app/types/identityUser.d.ts
-declare module "#layers/director-identity/app/types/user" {
+declare module "#layers/director-identity/app/kit/session" {
   interface IdentityUser {
     name: string
     email: string
@@ -199,6 +201,30 @@ reading. Give each instance its own `cookies`.
 **Two instances that deliberately share one refresh cookie must pass the same
 `crossTab.lockName`**, or their token exchanges will not wait on each other and will race to
 rotate the same token. Instances with their own cookies need nothing: their locks differ by name.
+
+## The kit surface
+
+Everything the layer offers is exported from seven barrels under `app/kit/`, plus an index:
+
+| Barrel | Holds | Imports Nuxt? |
+| --- | --- | --- |
+| `app/kit/session` | the state machine, token lifecycle, keep-alive controller, auth recovery, cross-tab exchange, store contract and the three token adapters, session types | no |
+| `app/kit/permissions` | the permission walkers | no |
+| `app/kit/transport` | the request helper, the three REST clients, the API contracts, `HttpStatusCode` | no |
+| `app/kit/challenge` | `runStepUp` and its types | no |
+| `app/kit/errors` | the result vocabularies (`LoginErrorResults`, `RefreshErrorResults`, `ChallengeErrors`, `PasskeyErrorResults`) | no |
+| `app/kit/config` | `IdentityOptions`, `resolveIdentityOptions`, the resolved type | no |
+| `app/kit/nuxt` | the assembly (`createIdentity`, `createIdentityInstance`, `identityPluginSetup`), the Nuxt cookie jar and store, the blocks that need the Nuxt app, `useIdentity`, `useIdentityRelogin`, `useIdentityKeepAlive` | yes |
+| `app/kit/index` | every barrel except `app/kit/nuxt` | no |
+
+Import as `#layers/director-identity/app/kit/<barrel>`. `app/kit/index` and the five barrels
+besides `nuxt` import nothing from Nuxt, `#app` or `@simplewebauthn/browser`, so a unit spec, a
+worker or a non-Nuxt project can use them; a spec holds that.
+
+**Paths outside `app/kit/**` are unsupported and free to move**, with one exception:
+`#layers/director-identity/transports/passkey` (see Passkeys). The auto-imported composables
+(`app/composables/**`) keep working as auto-imports. The playground imports identity from
+`app/kit/**` and that one path only, and a spec greps for it.
 
 ## Use it
 
@@ -490,7 +516,7 @@ For the coarser "may this reader be here at all?" question — a screen shell de
 between rendering and a 403 — reach for the chain helper directly:
 
 ```ts
-import { scopeChainHasAnyPermission } from "#layers/director-identity/app/core/permissions";
+import { scopeChainHasAnyPermission } from "#layers/director-identity/app/kit/permissions";
 
 if (!scopeChainHasAnyPermission(event.permissions)) {
   throw createError({ statusCode: 403 });
@@ -591,8 +617,9 @@ is unaffected by any of this.
 
 ```ts
 // app/plugins/identity.ts (the options you pass to identityPluginSetup)
-import type { IdentityOptions } from "#layers/director-identity/app/config";
-import { makePasskeyApiClient } from "#layers/director-identity/app/utils/passkeyApi";
+import type { IdentityOptions } from "#layers/director-identity/app/kit/config";
+import { makePasskeyApiClient } from "#layers/director-identity/app/kit/transport";
+// The one supported import outside `app/kit/**` (see below).
 import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
 
 export const identityOptions = {
@@ -601,8 +628,15 @@ export const identityOptions = {
   passkeyCeremony: makePasskeyCeremony(),
 } satisfies IdentityOptions;
 
-// export default defineNuxtPlugin({ name: "identityInstance", enforce: "pre", setup: identityPluginSetup(identityOptions) });
+// export default defineNuxtPlugin({ name: "identityInstance", enforce: "pre", parallel: true, setup: identityPluginSetup(identityOptions) });
 ```
+
+`#layers/director-identity/transports/passkey` is the **one supported path outside
+`app/kit/**`**. No kit barrel re-exports it, and none can: a barrel under `app/` that
+imported it would put `@simplewebauthn/browser` in front of every consumer. A spec holds
+that. Import `makePasskeyCeremony` (and `supportsPasskeys`, `createPasskey`,
+`getPasskeyAssertion`) from there; everything else passkey-related, `makePasskeyApiClient`
+and `createPasskeyClient` included, comes from the kit barrels.
 
 `makePasskeyCeremony` is imported by **your app**, not by the layer, and that is not a
 style choice. Nuxt puts `<layer>/app/**` into the consuming app's TypeScript program, so a

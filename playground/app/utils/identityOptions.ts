@@ -1,4 +1,6 @@
-import type { IdentityOptions } from "#layers/director-identity/app/config";
+import type { IdentityOptions } from "#layers/director-identity/app/kit/config";
+// The one supported import outside `app/kit/**`: a kit barrel cannot re-export it without pulling
+// `@simplewebauthn/browser` into every consumer (README, "Passkeys").
 import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
 
 import { makeIdentityMockApi } from "./identityMockApi";

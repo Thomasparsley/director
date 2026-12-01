@@ -2,7 +2,7 @@ import type {
   IdentityPasskeyApi,
   PasskeyChallenge,
   PasskeyRegistrationOptions,
-} from "#layers/director-identity/app/types/passkeyApi";
+} from "#layers/director-identity/app/kit/transport";
 
 /**
  * An in-browser fake of the passkey half of an identity backend.

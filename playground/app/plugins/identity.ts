@@ -1,7 +1,9 @@
+import { identityPluginSetup } from "#layers/director-identity/app/kit/nuxt";
+
 import { identityOptions } from "../utils/identityOptions";
 
 // The app owns its identity plugin: extending @directorkit/identity registers nothing, so this
-// file is what boots the session. `identityPluginSetup` (auto-imported from the layer) is the
+// file is what boots the session. `identityPluginSetup` (from the kit's `app/kit/nuxt`) is the
 // `setup`: it builds the instance, bootstraps its session (on the server before render, on the
 // client after hydration) and provides it, so `useIdentity()` finds it.
 //

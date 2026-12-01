@@ -1,15 +1,14 @@
-import { resolveIdentityOptions } from "#layers/director-identity/app/config";
-import { createPasskeyClient } from "#layers/director-identity/app/composables/createPasskeyClient";
-import { createNuxtSessionStore } from "#layers/director-identity/app/composables/createNuxtSessionStore";
-import { useIdentityAuthentication } from "#layers/director-identity/app/composables/useIdentityAuthentication";
+import { resolveIdentityOptions } from "#layers/director-identity/app/kit/config";
+import { createNuxtSessionStore, createPasskeyClient } from "#layers/director-identity/app/kit/nuxt";
 
 import { identityOptions } from "../utils/identityOptions";
 
 /**
  * The playground's passkey client. The layer no longer reads its configuration on a
  * block's behalf, so the app hands each block what it needs: here, from the same options
- * its plugin passed to `identityPluginSetup`. `useIdentityAuthentication` is memoised per
- * app, so this reaches the session the plugin already built.
+ * its plugin passed to `identityPluginSetup`. `useIdentityAuthentication` (an
+ * auto-imported composable, not a kit export) is memoised per app, so this reaches the session
+ * the plugin already built.
  */
 export function usePlaygroundPasskey() {
   const options = resolveIdentityOptions(identityOptions);

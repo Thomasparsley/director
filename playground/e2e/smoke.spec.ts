@@ -15,6 +15,7 @@ const ROUTES: Array<{ path: string; heading: string; ssrMarker: string }> = [
   { path: "/filters", heading: "People filter (query per field)", ssrMarker: "People filter" },
   { path: "/dialogs", heading: "Modal dialogs", ssrMarker: "Modal dialogs" },
   { path: "/identity", heading: "Identity session", ssrMarker: "Identity session" },
+  { path: "/bearer", heading: "Bearer instance", ssrMarker: "Bearer instance" },
   // Catch-all fixture route (playground/app/pages/[...slug].vue) — proves the router
   // resolves arbitrary demo links, which the navigation's active state keys off.
   { path: "/leagues/mine", heading: "/leagues/mine", ssrMarker: "/leagues/mine" },
