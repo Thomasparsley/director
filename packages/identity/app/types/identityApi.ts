@@ -7,6 +7,7 @@ import type {
   LoginCredentialsRequest,
   LoginResponseResult,
   RefreshTokenResponse,
+  StepUpChallengeRequest,
   ValidateAndConsumeChallengeResult,
   ValidateChallengeResult,
 } from "./api";
@@ -43,7 +44,7 @@ export interface IdentityTokenApi {
  * when the backend supports challenges; `createIdentityChallenge` is built from it.
  */
 export interface IdentityChallengeApi {
-  sendCreateStepUpChallengeRequest: (purpose: string) => Promise<CreateStepUpChallengeResult>
+  sendCreateStepUpChallengeRequest: (request: StepUpChallengeRequest) => Promise<CreateStepUpChallengeResult>
   sendValidateChallengeRequest: (challengeId: string, code: string) => Promise<ValidateChallengeResult>
   sendConsumeChallengeRequest: (challengeId: string) => Promise<ConsumeChallengeResult>
   sendValidateAndConsumeChallengeRequest: (challengeId: string, code: string) => Promise<ValidateAndConsumeChallengeResult>

@@ -106,13 +106,28 @@ describe("createIdentityChallenge transport failures", () => {
     // whether the refusal was about the transport.
     const challenge = withChallengeError(ChallengeErrors.rateLimited("login", 12));
 
-    const result = await challenge.createStepUpChallenge("change-password");
+    const result = await challenge.createStepUpChallenge({ purpose: "change-password" });
 
     expect(result).toEqual({
       success: false,
       error: LoginErrorResults.TooManyAttempts,
       retryAfterSeconds: 12,
     });
+  });
+});
+
+describe("createIdentityChallenge step-up request", () => {
+  beforeEach(() => resetNuxtAppStub());
+
+  it("hands the whole request object, value included, to the challenge API", async () => {
+    const created = { challengeId: "chal-9", mfaType: "Totp" };
+    const api = makeChallengeApi(ChallengeErrors.challengeFailed());
+    api.sendCreateStepUpChallengeRequest = vi.fn().mockResolvedValue({ success: true, value: created });
+
+    const result = await buildChallenge(api).createStepUpChallenge({ purpose: "delete-user", value: "user-7" });
+
+    expect(api.sendCreateStepUpChallengeRequest).toHaveBeenCalledWith({ purpose: "delete-user", value: "user-7" });
+    expect(result).toEqual({ success: true, value: created });
   });
 });
 
@@ -152,7 +167,7 @@ describe("createIdentityChallenge challenge failures", () => {
   it("reports a step-up that could not be created at all as MfaChallengeFailed", async () => {
     const challenge = withChallengeError(ChallengeErrors.challengeFailed());
 
-    const result = await challenge.createStepUpChallenge("change-password");
+    const result = await challenge.createStepUpChallenge({ purpose: "change-password" });
 
     expect(result).toEqual({ success: false, error: LoginErrorResults.MfaChallengeFailed });
   });
@@ -174,11 +189,11 @@ describe("createIdentityChallenge dependencies", () => {
     };
     const challenge = buildChallenge(challengeApi);
 
-    const created = await challenge.createStepUpChallenge("change-password");
+    const created = await challenge.createStepUpChallenge({ purpose: "change-password" });
     await challenge.completeStepUpChallenge("chal-9", "123456");
 
     expect(created).toEqual({ success: true, value: { challengeId: "chal-9", mfaType: "totp" } });
-    expect(ok).toHaveBeenCalledWith("change-password");
+    expect(ok).toHaveBeenCalledWith({ purpose: "change-password" });
     expect(challengeApi.sendValidateChallengeRequest).toHaveBeenCalledWith("chal-9", "123456");
   });
 

@@ -54,6 +54,12 @@ describe("identity options (tier 0)", () => {
   });
 });
 
+describe("runStepUp (tier 0)", () => {
+  it("core/stepUp.ts imports nothing at all, so no Nuxt and no dialog can come with it", () => {
+    expect(importsOf(join(appDir, "core/stepUp.ts"))).toEqual([]);
+  });
+});
+
 describe("where app config is read", () => {
   const files = sourceFiles(appDir);
 

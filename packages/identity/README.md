@@ -447,9 +447,29 @@ const { completeMfaChallenge, createStepUpChallenge, completeStepUpChallenge }
 await completeMfaChallenge(challengeId, code); // validates + consumes, then loads the user
 
 // Step-up for a sensitive action while already authenticated:
-const challenge = await createStepUpChallenge("unlock");
+const challenge = await createStepUpChallenge({ purpose: "unlock" });
 await completeStepUpChallenge(challenge.value.challengeId, code);
 ```
+
+A step-up request is `{ purpose: string, value?: string }`. The backend binds the
+challenge to `purpose:value`, so an approval can only be spent on the action and target
+it was created for: `{ purpose: "delete-user", value: userId }`.
+
+`runStepUp` writes the orchestration once. It has no dialog dependency; `prompt` is
+your dialog, and resolves with the validation outcome or `null` on cancel:
+
+```ts
+const approval = await runStepUp({
+  create: () => createStepUpChallenge({ purpose: "delete-user", value: userId }),
+  prompt: (challengeId, mfaType) => askForCode(mfaType, code => completeStepUpChallenge(challengeId, code)),
+});
+if (approval) {
+  await deleteUser(userId, { challengeId: approval.challengeId });
+}
+```
+
+It returns `null` when the challenge could not be created (the dialog never opens), when the
+user cancels, and when the code does not validate.
 
 ### Keep-alive ("are you still there?")
 
