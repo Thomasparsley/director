@@ -25,9 +25,9 @@ export type HasUserPermissionArgument = {
  * optional: without them every permission check simply answers `false` (except the
  * scope-chain path, which carries its own permission lists).
  */
-export interface IdentityPermissionsAdapter {
+export interface IdentityPermissionsAdapter<TUser = IdentityUser> {
   /** A user with full access short-circuits every permission check to `true`. */
-  hasFullAccess?: (user: IdentityUser) => boolean
+  hasFullAccess?: (user: TUser) => boolean
   /** The flat permission list granted to the user (e.g. from their role). */
-  permissionsOf?: (user: IdentityUser) => readonly IdentityPermission[] | undefined
+  permissionsOf?: (user: TUser) => readonly IdentityPermission[] | undefined
 }

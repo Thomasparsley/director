@@ -110,7 +110,7 @@ identity: {
   // One logger per scope; identity is silent without it.
   logger: scope => makeMyLogger(scope),
 
-  // The cross-tab token exchange: the Web Lock's name (it defaults to identityLockName())
+  // The cross-tab token exchange: the Web Lock's name (it defaults to identityLockName(name))
   // and which lock manager to use — `false` runs the exchange without a lock.
   crossTab: { lockName: "my-app:token-exchange" },
 } satisfies IdentityOptions,
@@ -132,6 +132,37 @@ declare module "#layers/director-identity/app/types/user" {
 
 export {};
 ```
+
+### Named instances
+
+An app can hold more than one instance: an impersonation session beside the user's own, a second
+backend, two in one test file. Give each its own `name` (default `"identity"`) and every per-app
+key derives from it, so two names share no state, no cookie ref, no memo and no lock:
+
+```ts
+const bearer = createIdentity(resolveIdentityOptions({ name: "bearer", api, cookies: bearerCookies }));
+// ...provide it on the Nuxt app (the plugin) or to a component subtree (provideIdentity(bearer, "bearer"))
+const identity = useIdentity("bearer");
+const typed = useIdentity<MyBearerUser>("bearer"); // another user shape
+```
+
+| Key | Default name (`"identity"`, unchanged from 0.5) | Named instance |
+| --- | --- | --- |
+| Nuxt app property | `$identityInstance` | `$identityInstance:<name>` |
+| session memo | `$__identitySession` | `$__identity:<name>:session` |
+| cookie ref memo | `$__identityCookieRefs` | `$__identity:<name>:cookie:<cookieName>` |
+| SSR payload (`useState`) | `identity-session` | `identity-session:<name>` |
+| cross-tab lock | `identityLockName()` | `identityLockName(<name>)` |
+
+`useIdentity(name?)` resolves the instance `provideIdentity` published to the component subtree,
+then the named instance on the Nuxt app (route middleware has no component context), and throws
+for a name it cannot find; it never hands back the default in place of a missing name.
+`useIdentityRelogin(handler, name?)` and `useIdentityKeepAlive(options, name?)` take the same
+optional name.
+
+**Two instances that deliberately share one refresh cookie must pass the same
+`crossTab.lockName`**, or their token exchanges will not wait on each other and will race to
+rotate the same token. Instances with their own cookies need nothing: their locks differ by name.
 
 ## Use it
 

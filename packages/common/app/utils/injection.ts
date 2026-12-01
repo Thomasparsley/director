@@ -1,3 +1,6 @@
+import { hasInjectionContext, inject, provide } from "vue";
+import type { InjectionKey } from "vue";
+
 export function hasInjection<T>(key: InjectionKey<T> | string) {
   return inject(key, undefined) !== undefined;
 }

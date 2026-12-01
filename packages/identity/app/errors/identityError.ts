@@ -15,6 +15,8 @@
  * under its own name.
  */
 
+import { defaultIdentityName } from "../session/instanceKeys";
+
 import type { RefreshErrorResults } from "./identityApiErrors";
 
 /**
@@ -57,12 +59,19 @@ export abstract class IdentityError extends Error {
 export class IdentityInstanceMissingError extends IdentityError {
   readonly kind = IdentityErrorKinds.InstanceMissing;
 
-  constructor() {
+  /** The instance name that was asked for; `"identity"` unless a named instance was. */
+  readonly instanceName: string;
+
+  constructor(instanceName: string = defaultIdentityName) {
     super(
-      "Identity instance not found. Configure `identity` in app.config (at minimum "
-      + "`identity.api`) so the identity plugin can boot.",
+      instanceName === defaultIdentityName
+        ? "Identity instance not found. Configure `identity` in app.config (at minimum "
+          + "`identity.api`) so the identity plugin can boot."
+        : `Identity instance "${instanceName}" not found. Create it with createIdentity({ name: "${instanceName}", ... }) `
+          + "and provide it (the plugin, or provideIdentity) before useIdentity(name) runs.",
     );
     this.name = "IdentityInstanceMissingError";
+    this.instanceName = instanceName;
   }
 }
 

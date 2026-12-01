@@ -3,13 +3,19 @@ import type { Ref } from "vue";
 import { refreshCookie, useCookie, useNuxtApp } from "#app";
 
 import { readJarCookie } from "../core/cookieValue";
+import { identityKeys } from "../session/instanceKeys";
 import type { CookieJarPort } from "../session/storeContract";
 
 // Stashed on the (per-request) Nuxt app so every jar shares ONE ref per cookie. Two independent
 // `useCookie(...)` refs do not sync, so a clear through one left another reporting the old
 // value (bug B4 upstream). Memoising per Nuxt app keeps the ref shared within a request and
-// isolated across SSR requests.
-const COOKIE_REFS_KEY = "$__identityCookieRefs";
+// isolated across SSR requests. The memo is per instance name too: two instances never share a
+// ref, so one clearing its cookie cannot blank the other's (see `session/instanceKeys.ts`).
+
+export interface CreateNuxtCookieJarOptions {
+  /** The instance this jar belongs to. Default `"identity"`. */
+  name?: string
+}
 
 /**
  * The cookie jar over Nuxt's `useCookie`.
@@ -23,16 +29,20 @@ const COOKIE_REFS_KEY = "$__identityCookieRefs";
  * `useCookie` needs a Nuxt context, so a ref is created on the first `read` of a name; read each
  * name once while the context is active (`createCookieMarkerTokens` does).
  */
-export function createNuxtCookieJar(): CookieJarPort {
+export function createNuxtCookieJar({ name: instanceName }: CreateNuxtCookieJarOptions = {}): CookieJarPort {
+  const keys = identityKeys(instanceName);
   const nuxtApp = useNuxtApp() as unknown as Record<string, unknown>;
-  const refs = (nuxtApp[COOKIE_REFS_KEY] ??= {}) as Record<string, Ref<unknown>>;
 
   function cookieRef(name: string): Ref<unknown> {
-    refs[name] ??= useCookie<unknown>(name, {
+    const slot = keys.cookieRefSlot(name);
+    const refs = slot.container
+      ? (nuxtApp[slot.container] ??= {}) as Record<string, Ref<unknown>>
+      : nuxtApp as Record<string, Ref<unknown>>;
+    refs[slot.key] ??= useCookie<unknown>(name, {
       default: () => undefined,
       readonly: true,
     }) as unknown as Ref<unknown>;
-    return refs[name]!;
+    return refs[slot.key]!;
   }
 
   return {

@@ -3,6 +3,7 @@ import { useNuxtApp } from "#app";
 import type { ResolvedIdentityOptions } from "../config";
 import { createAuthRecovery } from "../session/authRecovery";
 import { createIdentityInstance } from "../session/identityInstance";
+import { identityKeys } from "../session/instanceKeys";
 import type { IdentityInstance, IdentityTokenLifecycle } from "../session/identityInstance";
 import { createKeepAliveHost, openKeepAliveGate } from "../session/keepAliveHost";
 import { createReloginCoordinator } from "../session/reloginCoordinator";
@@ -21,8 +22,12 @@ import { useIdentityTokenLifecycle } from "./useIdentityTokenLifecycle";
  * The preset (tier 2): builds the Nuxt-bound blocks from the app's resolved options and
  * assembles them with {@link createIdentityInstance}.
  *
- * **Call this once per Nuxt app. The plugin does, and shares the result via
- * `$identityInstance`; app code wants `useIdentity()` instead.**
+ * **Call this once per instance name per Nuxt app. The plugin does, and shares the result via
+ * `$identityInstance` (the default name) or `$identityInstance:<name>`; app code wants
+ * `useIdentity(name?)` instead.** An app may build several instances with different
+ * `options.name`s: every per-app key derives from the name (`session/instanceKeys.ts`), so they
+ * share no state, cookie ref, memo or lock. Two instances that deliberately share one refresh
+ * cookie must pass the same `crossTab.lockName`.
  *
  * What it builds, and what it leaves out:
  *
@@ -40,25 +45,30 @@ import { useIdentityTokenLifecycle } from "./useIdentityTokenLifecycle";
  *
  * It is not a getter: each call builds a fresh token lifecycle (a refresh timer plus the wake
  * listeners on `document`/`window`) and a watch that resumes that timer immediately. None of it
- * is inside a component scope, so a second instance would not merely duplicate the refresh loop:
- * it would keep duplicating it for the life of the page. The dev guard turns that from a rule
- * someone has to remember into one they get told about.
+ * is inside a component scope, so a second instance of the SAME name would not merely duplicate
+ * the refresh loop: it would keep duplicating it for the life of the page. The dev guard turns
+ * that from a rule someone has to remember into one they get told about. It fires on a duplicate
+ * name only; a differently named instance is a different instance.
  */
-export function createIdentity<TUser = IdentityUser>(options: ResolvedIdentityOptions): IdentityInstance<TUser> {
-  if (import.meta.dev && (useNuxtApp() as { $identityInstance?: unknown }).$identityInstance) {
+export function createIdentity<TUser = IdentityUser>(options: ResolvedIdentityOptions<TUser>): IdentityInstance<TUser> {
+  const { name } = options;
+  const keys = identityKeys(name);
+  if (import.meta.dev && (useNuxtApp() as Record<string, unknown>)[keys.instanceKey]) {
     console.warn(
-      "[identity] createIdentity() was called on an app that already has an instance. "
+      `[identity] createIdentity() was called on an app that already has an instance named "${name}". `
       + "Every call builds another refresh timer and another set of wake listeners, "
-      + "and nothing disposes them. Use useIdentity() to read the existing instance.",
+      + "and nothing disposes them. Use useIdentity() to read the existing instance, "
+      + "or give this one its own `name`.",
     );
   }
 
-  const store = createNuxtSessionStore<TUser>({ cookieNames: options.cookies });
+  const store = createNuxtSessionStore<TUser>({ cookieNames: options.cookies, name });
   const session = useIdentityAuthentication<TUser>({
     api: options.api,
     logger: options.logger("Identity:Auth"),
     store,
     crossTab: options.crossTab,
+    name,
   });
   const relogin = createReloginCoordinator();
 
@@ -128,8 +138,8 @@ export function createIdentity<TUser = IdentityUser>(options: ResolvedIdentityOp
     session,
     lifecycle,
     // The permission walkers read the app's own user shape through the adapter.
-    permissions: createIdentityPermissions(
-      store.user as never,
+    permissions: createIdentityPermissions<TUser>(
+      store.user,
       store.isAuthorized,
       options.permissions,
     ),
