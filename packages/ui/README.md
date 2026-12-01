@@ -63,10 +63,6 @@ To bind these inputs to a form model instead of a plain `v-model`, add
 
 ## Documentation
 
-Design-token and component-authoring decisions are recorded in the
-[repo's ADRs](https://github.com/Thomasparsley/director/tree/main/docs/adr) —
-0005 (one component, four files), 0006 (reka-ui and context), 0007 (the palette).
-
 ## License
 
 MIT © Tomáš Petržela

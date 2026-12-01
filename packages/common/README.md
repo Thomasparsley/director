@@ -40,11 +40,6 @@ and the component helpers `ComponentLoader` / `EmitsToEvents<T>`. `Result` in
 particular is the repo-wide convention for fallible operations:
 `{ success: true, value }` or `{ success: false, error }`.
 
-## Documentation
-
-The full architecture — the layer graph, why these ship as layers and not a built
-library — lives in the [repo's ADRs](https://github.com/Thomasparsley/director/tree/main/docs/adr).
-
 ## License
 
 MIT © Tomáš Petržela

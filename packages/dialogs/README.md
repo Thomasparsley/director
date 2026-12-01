@@ -89,11 +89,6 @@ stays in `instances` briefly so its close transition can play out.
 The playground's `DialogHost.vue` is a complete worked example, including escape
 handling.
 
-## Documentation
-
-See [ADR-0017](https://github.com/Thomasparsley/director/blob/main/docs/adr/0017-dialogs-hold-state-not-paint.md)
-for why the state/paint split is where it is.
-
 ## License
 
 MIT © Tomáš Petržela

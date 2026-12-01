@@ -11,7 +11,6 @@
 // The `vtext-`/`vbg-` rules survived, inline, because tier 2 earns its keep.
 //
 // Consuming apps re-export this from their own uno.config so @unocss/nuxt can discover it.
-// See docs/adr/0007-design-tokens-palette-in-the-uno-theme.md.
 
 import {
   cssIdRE,
