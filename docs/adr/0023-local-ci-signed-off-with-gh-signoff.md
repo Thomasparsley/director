@@ -46,8 +46,9 @@ provenance (ADR-0020), and both exist only on a GitHub runner. That cannot move.
   sim-civ made, and it is acceptable for a repo with one maintainer.
 - **GitHub no longer runs anything on pull requests.** A pull request without a signoff is
   unreviewed, not failing. Enforcing that is a ruleset, set once with
-  `gh signoff install lint typecheck test integration e2e` (the bare `signoff` context is
-  required alongside the per-job ones).
+  `gh signoff install lint typecheck test integration e2e`: the five `signoff/<job>` contexts
+  are required on `main`. The bare `signoff` aggregate is still posted, as a summary, but is not
+  itself required.
 - The gate runs against the working tree, with local tool versions. `deps` fails when Node or
   pnpm drift from `package.json`, so a green run still means the pinned toolchain.
 - The Playwright report is no longer uploaded as an artifact; it is in `playground/playwright-report/` on the machine that failed.
