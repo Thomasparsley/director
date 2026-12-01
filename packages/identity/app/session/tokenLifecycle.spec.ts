@@ -15,13 +15,20 @@ interface SetupOptions {
   /** Whether a refresh cookie is around, i.e. whether recovery may be attempted. */
   refreshToken?: boolean
   recoverSession?: () => Promise<SessionRecoveryOutcome>
+  /**
+   * Wire the `reloadExpiry` seam. It copies `state.sharedExpiry` (the `acc_tkn_exp` cookie,
+   * which another tab may have moved) into `state.expiry`, as the store's re-read does.
+   */
+  sharedExpiry?: boolean
 }
 
 function setup(options: SetupOptions = {}) {
   const state = {
-    expiry: options.expiry ?? BASE + 30 * MIN,
+    // An explicit `null` is an unknown expiry; only an omitted one gets the default.
+    expiry: options.expiry === undefined ? BASE + 30 * MIN : options.expiry,
     token: options.token ?? true,
     refreshToken: options.refreshToken ?? true,
+    sharedExpiry: null as number | null,
   };
 
   // Default refresh slides the expiry forward, mimicking a real token renewal.
@@ -37,6 +44,11 @@ function setup(options: SetupOptions = {}) {
   const onExpired = vi.fn();
   const onIdleRefreshDue = vi.fn();
   const reloadCookie = vi.fn();
+  const reloadExpiry = vi.fn(() => {
+    if (state.sharedExpiry !== null) {
+      state.expiry = state.sharedExpiry;
+    }
+  });
 
   const lifecycle = createTokenLifecycle({
     now: () => Date.now(),
@@ -46,6 +58,7 @@ function setup(options: SetupOptions = {}) {
     getExpiryMs: () => state.expiry,
     hasToken: () => state.token,
     reloadCookie,
+    reloadExpiry: options.sharedExpiry ? reloadExpiry : undefined,
     refresh,
     canRecoverSession: () => state.refreshToken,
     recoverSession,
@@ -55,7 +68,7 @@ function setup(options: SetupOptions = {}) {
     config: CONFIG,
   });
 
-  return { lifecycle, state, refresh, recoverSession, onExpired, onIdleRefreshDue, reloadCookie };
+  return { lifecycle, state, refresh, recoverSession, onExpired, onIdleRefreshDue, reloadCookie, reloadExpiry };
 }
 
 describe("createTokenLifecycle - scheduling", () => {
@@ -120,6 +133,114 @@ describe("createTokenLifecycle - scheduling", () => {
     await vi.advanceTimersByTimeAsync(28 * MIN);
     expect(refresh).not.toHaveBeenCalled();
     expect(onIdleRefreshDue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createTokenLifecycle - shared expiry (acc_tkn_exp)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(BASE);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("schedules from an expiry known at start instead of renewing at once (a reload with a live token)", async () => {
+    // The store seeded the expiry from the cookie: no login/refresh ran in this page load.
+    const { lifecycle, refresh } = setup({ expiry: BASE + 30 * MIN, sharedExpiry: true });
+    lifecycle.resume();
+
+    await vi.advanceTimersByTimeAsync(CONFIG.minDelayMs);
+    expect(refresh).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(28 * MIN - CONFIG.minDelayMs);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("still renews after minDelayMs when the expiry is unknown at start (no cookie, no body)", async () => {
+    const { lifecycle, refresh } = setup({ expiry: null, sharedExpiry: true });
+    lifecycle.resume();
+
+    await vi.advanceTimersByTimeAsync(CONFIG.minDelayMs);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reschedules instead of refreshing when another tab already renewed", async () => {
+    const { lifecycle, state, refresh, reloadExpiry } = setup({ expiry: BASE + 30 * MIN, sharedExpiry: true });
+    lifecycle.resume();
+
+    // Another tab renewed a minute before this tab's timer: the cookie moved forward.
+    await vi.advanceTimersByTimeAsync(27 * MIN);
+    state.sharedExpiry = Date.now() + 30 * MIN;
+
+    await vi.advanceTimersByTimeAsync(1 * MIN);
+    expect(reloadExpiry).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+
+    // Re-armed from the new expiry: due 28 min after the other tab's renewal.
+    await vi.advanceTimersByTimeAsync(27 * MIN - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reschedules when the cookie turns up after a start with an unknown expiry", async () => {
+    const { lifecycle, state, refresh } = setup({ expiry: null, sharedExpiry: true });
+    lifecycle.resume();
+
+    state.sharedExpiry = BASE + 30 * MIN;
+    await vi.advanceTimersByTimeAsync(CONFIG.minDelayMs);
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(state.expiry).toBe(BASE + 30 * MIN);
+  });
+
+  it("refreshes when the re-read shows the same expiry", async () => {
+    const { lifecycle, state, refresh, reloadExpiry } = setup({ expiry: BASE + 30 * MIN, sharedExpiry: true });
+    state.sharedExpiry = BASE + 30 * MIN;
+    lifecycle.resume();
+
+    await vi.advanceTimersByTimeAsync(28 * MIN);
+    expect(reloadExpiry).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes when the expiry moved forward but is still inside the lead window", async () => {
+    const { lifecycle, state, refresh } = setup({ expiry: BASE + 30 * MIN, sharedExpiry: true });
+    lifecycle.resume();
+
+    state.sharedExpiry = BASE + 31 * MIN;
+    await vi.advanceTimersByTimeAsync(29 * MIN);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open the idle keep-alive for a token another tab renewed", async () => {
+    const { lifecycle, state, refresh, onIdleRefreshDue } = setup({
+      expiry: BASE + 30 * MIN,
+      sharedExpiry: true,
+      shouldRenew: () => false,
+    });
+    lifecycle.resume();
+
+    state.sharedExpiry = BASE + 60 * MIN;
+    await vi.advanceTimersByTimeAsync(28 * MIN);
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onIdleRefreshDue).not.toHaveBeenCalled();
+  });
+
+  it("without the seam, a due timer refreshes exactly as before", async () => {
+    const { lifecycle, state, refresh, reloadExpiry } = setup({ expiry: BASE + 30 * MIN });
+    lifecycle.resume();
+
+    // Even a moved expiry nobody rescheduled for does not stop the armed refresh.
+    state.sharedExpiry = BASE + 60 * MIN;
+    state.expiry = BASE + 60 * MIN;
+    await vi.advanceTimersByTimeAsync(28 * MIN);
+
+    expect(reloadExpiry).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 

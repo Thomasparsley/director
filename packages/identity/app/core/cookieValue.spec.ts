@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBooleanCookie } from "./cookieValue";
+import { parseBooleanCookie, parseEpochMsCookie } from "./cookieValue";
 
 describe("parseBooleanCookie", () => {
   describe("returns true", () => {
@@ -45,5 +45,31 @@ describe("parseBooleanCookie", () => {
     it("returns false (does not throw) for a malformed, non-JSON value", () => {
       expect(parseBooleanCookie("tru")).toBe(false);
     });
+  });
+});
+
+describe("parseEpochMsCookie", () => {
+  it("reads a number (as `useCookie` decodes it via destr)", () => {
+    expect(parseEpochMsCookie(1_764_600_000_000)).toBe(1_764_600_000_000);
+  });
+
+  it("reads a digit string (as a raw cookie read hands it back)", () => {
+    expect(parseEpochMsCookie("1764600000000")).toBe(1_764_600_000_000);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["an empty string", ""],
+    ["a non-numeric string", "soon"],
+    ["an ISO date", "2026-12-01T12:00:00Z"],
+    ["a fractional number", 1_764_600_000_000.5],
+    ["zero", 0],
+    ["a negative number", -1],
+    ["a negative digit string", "-1764600000000"],
+    ["NaN", Number.NaN],
+    ["a boolean", true],
+  ])("returns null for %s", (_label, value) => {
+    expect(parseEpochMsCookie(value)).toBeNull();
   });
 });

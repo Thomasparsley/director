@@ -73,6 +73,90 @@ describe("useSessionStore - token expiry", () => {
   });
 });
 
+describe("useSessionStore - access token expiry cookie", () => {
+  beforeEach(() => resetNuxtAppStub());
+
+  const inCookie = Date.parse("2030-01-01T00:30:00.000Z");
+  const fromBody = "2030-01-01T00:10:00.000Z";
+
+  it("seeds the expiry from the cookie, with no login or refresh in this page load", () => {
+    // `useCookie` hands the digits back as a number (destr).
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+
+    expect(useSessionStore().expiresAtMs.value).toBe(inCookie);
+  });
+
+  it("reads the digits when they arrive as a string", () => {
+    cookieSeeds["acc_tkn_exp"] = String(inCookie);
+
+    expect(useSessionStore().expiresAtMs.value).toBe(inCookie);
+  });
+
+  it("prefers the cookie over the refreshAfter of the last login/refresh", () => {
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+    const store = useSessionStore();
+
+    store.applyExpiry(fromBody);
+
+    expect(store.expiresAtMs.value).toBe(inCookie);
+  });
+
+  it("falls back to refreshAfter when the cookie is missing", () => {
+    const store = useSessionStore();
+    expect(store.expiresAtMs.value).toBeNull();
+
+    store.applyExpiry(fromBody);
+
+    expect(store.expiresAtMs.value).toBe(Date.parse(fromBody));
+  });
+
+  it("falls back to refreshAfter when the cookie cannot be parsed", () => {
+    cookieSeeds["acc_tkn_exp"] = "not-a-timestamp";
+    const store = useSessionStore();
+    expect(store.expiresAtMs.value).toBeNull();
+
+    store.applyExpiry(fromBody);
+
+    expect(store.expiresAtMs.value).toBe(Date.parse(fromBody));
+  });
+
+  it("reloadExpiryCookie picks up an expiry another tab moved forward", () => {
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+    const store = useSessionStore();
+
+    cookieSeeds["acc_tkn_exp"] = inCookie + 30 * 60_000;
+    store.reloadExpiryCookie();
+
+    expect(store.expiresAtMs.value).toBe(inCookie + 30 * 60_000);
+  });
+
+  it("reloadCookie re-reads the expiry cookie too", () => {
+    const store = useSessionStore();
+
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+    store.reloadCookie();
+
+    expect(store.expiresAtMs.value).toBe(inCookie);
+  });
+
+  it("clearToken drops the expiry cookie, so a stale one cannot outlive the token", () => {
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+    const store = useSessionStore();
+
+    store.clearToken();
+
+    expect(store.expiresAtMs.value).toBeNull();
+  });
+
+  it("reads the cookie under an app-configured name", () => {
+    resetNuxtAppStub({ identity: { cookies: { accessTokenExpiry: "my_exp" } } });
+    cookieSeeds["acc_tkn_exp"] = inCookie;
+    cookieSeeds["my_exp"] = inCookie + 1;
+
+    expect(useSessionStore().expiresAtMs.value).toBe(inCookie + 1);
+  });
+});
+
 describe("useSessionStore - shared cookie ownership (B4)", () => {
   beforeEach(() => resetNuxtAppStub());
 
@@ -95,8 +179,8 @@ describe("useSessionStore - shared cookie ownership (B4)", () => {
     useSessionStore();
     useSessionStore();
 
-    // One per cookie: has_acc_tkn and has_rfrsh_tkn.
-    expect(cookieCalls.count).toBe(2);
+    // One per cookie: has_acc_tkn, has_rfrsh_tkn and acc_tkn_exp.
+    expect(cookieCalls.count).toBe(3);
   });
 });
 

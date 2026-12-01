@@ -61,17 +61,28 @@ export const defaultIdentityTiming: IdentityTimingConfig = {
 };
 
 /**
- * Default names of the JS-readable marker cookies the backend sets alongside its
- * httpOnly token cookies. `hasRefreshToken`'s presence is what tells the client a
- * dead/absent access token is still recoverable — i.e. the user logged in at some
- * point and never logged out. Override via `app.config` (`identity.cookies`).
+ * Default names of the JS-readable cookies the backend sets alongside its httpOnly
+ * token cookies. `hasRefreshToken`'s presence is what tells the client a dead/absent
+ * access token is still recoverable — i.e. the user logged in at some point and never
+ * logged out. `accessTokenExpiry` carries the access token's expiry as epoch
+ * milliseconds; a backend that never sets it loses nothing, the layer simply falls back
+ * to the `refreshAfter` of the last login/refresh it saw. Override via `app.config`
+ * (`identity.cookies`).
  */
 export const defaultIdentityCookieNames = {
   hasAccessToken: "has_acc_tkn",
   hasRefreshToken: "has_rfrsh_tkn",
+  accessTokenExpiry: "acc_tkn_exp",
 } as const;
 
 export interface IdentityCookieNames {
   hasAccessToken: string
   hasRefreshToken: string
+  /**
+   * The access token's expiry as epoch milliseconds. Read first — ahead of the in-memory
+   * `refreshAfter` — so a page load with a live token schedules its renewal instead of
+   * renewing at once, and re-read right before a timer refresh so a tab whose token
+   * another tab already renewed reschedules instead of renewing again.
+   */
+  accessTokenExpiry: string
 }

@@ -12,3 +12,19 @@ export function parseBooleanCookie(value: unknown): boolean {
   // silent auto-refresh stops working on the client.
   return value === true || value === "true";
 }
+
+/**
+ * Parse the JS-readable access-token expiry cookie (e.g. `acc_tkn_exp`): the token's
+ * expiry as epoch milliseconds. `useCookie` decodes the digits with `destr`, so the client
+ * sees a number while a raw read sees the string; both are accepted. Anything else — a
+ * missing, empty, negative, fractional or non-numeric value — is `null`, which callers
+ * treat as "the cookie says nothing" and fall back to what they knew before.
+ */
+export function parseEpochMsCookie(value: unknown): number | null {
+  const ms = typeof value === "number"
+    ? value
+    : typeof value === "string" && /^\d+$/.test(value.trim())
+      ? Number(value.trim())
+      : Number.NaN;
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
+}
