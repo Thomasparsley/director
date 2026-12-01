@@ -17,7 +17,7 @@ test("the bearer instance starts anonymous, beside a default instance of its own
   await gotoHydrated(page, "/bearer");
 
   await expect(page.getByTestId("bearer-status")).toContainText("anonymous");
-  await expect(page.getByTestId("default-status")).not.toContainText("authenticated");
+  await expect(page.getByTestId("default-status")).toHaveText("Default instance: anonymous");
   await expect(page.getByTestId("bearer-signin")).toBeVisible();
 });
 

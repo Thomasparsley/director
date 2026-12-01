@@ -1,10 +1,7 @@
 import { PasskeyErrorResults } from "../errors/passkeyErrors";
 import type { PasskeyResult } from "../errors/passkeyErrors";
-import type { IdentitySessionStore } from "../session/storeContract";
 import type { IdentityPasskeyApi, PasskeyAssertionResponse, PasskeyCeremony } from "../types/passkeyApi";
 import type { IdentityLogger } from "../utils/logger";
-
-import type { IdentitySession } from "../session/identityInstance";
 
 export interface CreatePasskeyClientOptions {
   /**
@@ -17,10 +14,18 @@ export interface CreatePasskeyClientOptions {
   /** The browser ceremony, built by the app from `transports/passkey`. */
   passkeyCeremony: PasskeyCeremony | undefined
   logger: IdentityLogger
-  /** Only `applyExpiry` is used. */
-  store: Pick<IdentitySessionStore, "applyExpiry">
-  /** Only `authenticate` is used. */
-  auth: Pick<IdentitySession, "authenticate">
+  /**
+   * The identity instance whose session `adoptSession` takes a login into. Only
+   * `identity.session.adopt` (`applyExpiry` and `authenticate`) is read.
+   */
+  identity: {
+    session: {
+      adopt: {
+        applyExpiry: (refreshAfter: string) => void
+        authenticate: () => Promise<{ success: true } | { success: false, error: unknown }>
+      }
+    }
+  }
 }
 
 /**
@@ -35,8 +40,8 @@ export interface CreatePasskeyClientOptions {
  * sessions its own way would be a second way in, differing from the first in ways nobody
  * intended.
  */
-export function createPasskeyClient({ passkeyApi, passkeyCeremony, logger, store, auth }: CreatePasskeyClientOptions) {
-  const { applyExpiry } = store;
+export function createPasskeyClient({ passkeyApi, passkeyCeremony, logger, identity }: CreatePasskeyClientOptions) {
+  const { applyExpiry, authenticate: loadUser } = identity.session.adopt;
   // Both halves, or none of it.
   const configured = passkeyApi !== undefined && passkeyCeremony !== undefined;
 
@@ -122,7 +127,7 @@ export function createPasskeyClient({ passkeyApi, passkeyCeremony, logger, store
   async function adoptSession(refreshAfter: string): Promise<boolean> {
     applyExpiry(refreshAfter);
 
-    const result = await auth.authenticate();
+    const result = await loadUser();
 
     if (!result.success) {
       logger.warn("A session was opened but the user could not be fetched", result.error);

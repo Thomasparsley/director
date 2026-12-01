@@ -30,13 +30,24 @@ function makeCeremony(supported = true): PasskeyCeremony {
   };
 }
 
+function anIdentity(adopt: Partial<{ applyExpiry: () => void, authenticate: () => Promise<unknown> }> = {}) {
+  return {
+    session: {
+      adopt: {
+        applyExpiry: vi.fn(),
+        authenticate: vi.fn().mockResolvedValue({ success: true, value: undefined }),
+        ...adopt,
+      },
+    },
+  } as unknown as CreatePasskeyClientOptions["identity"];
+}
+
 function build(overrides: Partial<CreatePasskeyClientOptions> = {}) {
   return createPasskeyClient({
     passkeyApi: makePasskeyApi(),
     passkeyCeremony: makeCeremony(),
     logger: noopIdentityLogger,
-    store: { applyExpiry: vi.fn() },
-    auth: { authenticate: vi.fn().mockResolvedValue({ success: true, value: undefined }) },
+    identity: anIdentity(),
     ...overrides,
   });
 }
@@ -86,22 +97,21 @@ describe("createPasskeyClient", () => {
     expect(await client.authenticate()).toEqual({ success: false, error: PasskeyErrorResults.NotConfigured });
   });
 
-  it("adopts a session through the store and auth it was given", async () => {
-    const store = { applyExpiry: vi.fn() };
-    const auth = { authenticate: vi.fn().mockResolvedValue({ success: true, value: undefined }) };
+  it("adopts a session through the identity instance it was given", async () => {
+    const identity = anIdentity();
 
-    const adopted = await build({ store, auth }).adoptSession("2030-01-01T00:30:00.000Z");
+    const adopted = await build({ identity }).adoptSession("2030-01-01T00:30:00.000Z");
 
     expect(adopted).toBe(true);
-    expect(store.applyExpiry).toHaveBeenCalledWith("2030-01-01T00:30:00.000Z");
-    expect(auth.authenticate).toHaveBeenCalledOnce();
+    expect(identity.session.adopt.applyExpiry).toHaveBeenCalledWith("2030-01-01T00:30:00.000Z");
+    expect(identity.session.adopt.authenticate).toHaveBeenCalledOnce();
   });
 
   it("logs a failed user fetch through the logger it was given", async () => {
     const logger = { log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const auth = { authenticate: vi.fn().mockResolvedValue({ success: false, error: "nope" }) };
+    const identity = anIdentity({ authenticate: vi.fn().mockResolvedValue({ success: false, error: "nope" }) });
 
-    const adopted = await build({ logger, auth }).adoptSession("2030-01-01T00:30:00.000Z");
+    const adopted = await build({ logger, identity }).adoptSession("2030-01-01T00:30:00.000Z");
 
     expect(adopted).toBe(false);
     expect(logger.warn).toHaveBeenCalledOnce();

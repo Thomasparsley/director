@@ -77,6 +77,16 @@ describe("createIdentityInstance", () => {
     expect(instance.session.keepAlive).toBe(host);
   });
 
+  it("exposes only the two adoption calls, wired to the store and the session", () => {
+    const { store, session, relogin } = assemble();
+
+    const instance = createIdentityInstance({ store, session, relogin });
+
+    expect(Object.keys(instance.session.adopt).sort()).toEqual(["applyExpiry", "authenticate"]);
+    expect(instance.session.adopt.applyExpiry).toBe(store.applyExpiry);
+    expect(instance.session.adopt.authenticate).toBe(session.authenticate);
+  });
+
   it("answers permissions from the store's user with no adapter", () => {
     const { store, session, relogin } = assemble();
     const instance = createIdentityInstance({ store, session, relogin });
