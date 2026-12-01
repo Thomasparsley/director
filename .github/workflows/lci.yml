@@ -1,0 +1,102 @@
+# Local CI. This workflow runs only under act (`dotnet run ci/lci.cs`, which calls `act workflow_dispatch -P self-hosted=-self-hosted --var LOCAL_CI=true --var REPO_DIR=<repo>`).
+# `self-hosted=-self-hosted` is act's host mode: the jobs run on this machine with the local Node and pnpm, not in a container.
+# It never runs on GitHub: the only trigger is a manual workflow_dispatch, and every job is skipped unless the repository variable
+# LOCAL_CI is 'true' (act is given it; it is not defined on GitHub). The merge gate on GitHub is the `signoff` commit status
+# that `gh signoff` posts after this workflow is green. Publishing is the one thing that stays on GitHub: release.yml, on a v<major>.<minor>.<patch> tag.
+# Order: deps -> lint -> typecheck -> test -> integration -> e2e, cheap gates first. The jobs share node_modules, .nuxt and .output, so they are chained
+# with `needs`; a failed job skips everything after it.
+name: lci
+
+on: workflow_dispatch
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deps:
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    # act's host mode runs in a cache copy by default; REPO_DIR (given by ci/lci.cs) makes the job build the real working tree.
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      # package.json pins the toolchain (engines.node, packageManager); a different local version would make every later job's result mean something else.
+      - name: Node satisfies engines
+        run: |
+          node -e '
+            const need = require("./package.json").engines.node.replace(/^>=/, "").split(".").map(Number);
+            const have = process.versions.node.split(".").map(Number);
+            const ok = have[0] > need[0] || (have[0] === need[0] && (have[1] > need[1] || (have[1] === need[1] && have[2] >= (need[2] ?? 0))));
+            if (!ok) { console.error(`node ${process.versions.node} is older than engines.node ${need.join(".")}`); process.exit(1); }
+          '
+      - name: pnpm matches packageManager
+        run: |
+          want=$(node -p 'require("./package.json").packageManager.replace(/^pnpm@/, "")')
+          have=$(pnpm --version)
+          [ "$want" = "$have" ] || { echo "pnpm $have is installed, package.json pins pnpm@$want (corepack enable)" >&2; exit 1; }
+      - name: Install (lockfile must be current)
+        run: pnpm install --frozen-lockfile
+
+  lint:
+    needs: deps
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      - name: Lint
+        run: pnpm lint
+
+  typecheck:
+    needs: lint
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      - name: Typecheck
+        run: pnpm typecheck
+
+  test:
+    needs: typecheck
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      - name: Unit tests (Vitest, every package)
+        run: pnpm test
+
+  integration:
+    needs: test
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      # The layers driven against a REAL Nuxt server over HTTP and a WebSocket (ADR-0022). Builds a small fixture app, so it comes after the fast unit run.
+      - name: Integration tests against a real Nuxt server
+        run: pnpm test:integration
+
+  e2e:
+    needs: integration
+    if: ${{ vars.LOCAL_CI == 'true' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: ${{ vars.REPO_DIR }}
+    steps:
+      # Chromium is cached under ~/Library/Caches/ms-playwright (or ~/.cache), so this is a no-op after the first run.
+      - name: Playwright browser is installed
+        run: pnpm --filter @directorkit/playground exec playwright install chromium
+      # CI=true turns off playwright.config.ts's reuseExistingServer: a `pnpm dev` left running on :3000 must not be the app this gate tests. The webServer block builds the playground itself.
+      - name: E2E (real Nuxt build + Playwright)
+        run: pnpm test:e2e
+        env:
+          CI: "true"

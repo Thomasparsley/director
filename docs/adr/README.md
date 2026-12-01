@@ -33,6 +33,7 @@ are mostly subject lines only. This is where it lives from now on.
 | [0020](0020-publish-publicly-to-npm.md) | Publish the @directorkit scope publicly to npm | Accepted |
 | [0021](0021-the-gql-layer.md) | The gql layer: one configured urql client behind app.config | Accepted |
 | [0022](0022-integration-tests-against-a-real-nuxt-server.md) | Integration tests against a real Nuxt server | Accepted |
+| [0023](0023-local-ci-signed-off-with-gh-signoff.md) | Local CI, signed off with gh-signoff; publishing stays on tags | Accepted |
 
 ## Reading order
 

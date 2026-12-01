@@ -43,10 +43,28 @@ the component authoring convention — is recorded in [docs/adr](docs/adr/README
 | `pnpm test` | Unit tests, every package |
 | `pnpm test:integration` | Integration tests against a real Nuxt server |
 | `pnpm test:e2e` | Playwright E2E through the playground |
+| `dotnet run ci/lci.cs` | Local CI: every gate above, in order, under act; `-- --signoff` then posts the commit statuses |
 | `pnpm changeset` | Record a version bump |
 | `pnpm release` | Publish changed packages (CI does this — see below) |
 
 > This repo uses pnpm via corepack. If `pnpm` isn't on your PATH, run `corepack enable` first.
+
+## Local CI
+
+The merge gate runs on your machine, not on GitHub ([ADR-0023](docs/adr/0023-local-ci-signed-off-with-gh-signoff.md)).
+`dotnet run ci/lci.cs` (a single-file C# script, like cairn's and sim-civ's) runs `.github/workflows/lci.yml` under [act](https://github.com/nektos/act)
+(`brew install act`) in host mode: `deps` → `lint` → `typecheck` → `test` → `integration` → `e2e`,
+each a job, a failed one skipping the rest.
+
+```bash
+dotnet run ci/lci.cs                    # the whole ladder
+dotnet run ci/lci.cs -- --job test      # one job; a partial run never signs off
+dotnet run ci/lci.cs -- --signoff       # then `gh signoff` posts signoff/<job> and signoff on the pushed HEAD
+```
+
+`--signoff` needs `gh extension install basecamp/gh-signoff`, a pushed `HEAD` and a clean tree. Require
+the statuses once per repo with `gh signoff install lint typecheck test integration e2e`.
+The workflow never runs on GitHub; only releasing does.
 
 ## Releasing
 
