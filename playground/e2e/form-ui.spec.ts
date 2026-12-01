@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // Against /form-ui: one focused scenario per DForm* control. This is the suite happy-dom
 // fundamentally can't host — real teleports, popovers, pointer capture, calendar grids
@@ -23,7 +24,7 @@ function startsGroup(page: import("@playwright/test").Page) {
 }
 
 test("DFormInput: clicking the label focuses the input, and the description renders", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await expect(page.getByText("Trimmed on blur.")).toBeVisible();
   // The field's <label for=id> ("Name *") focuses its input when clicked.
@@ -32,7 +33,7 @@ test("DFormInput: clicking the label focuses the input, and the description rend
 });
 
 test("DFormSelect: opens, selects an option, and rejects the disabled one", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   const role = page.getByRole("combobox", { name: "Role" });
   await role.click();
@@ -45,7 +46,7 @@ test("DFormSelect: opens, selects an option, and rejects the disabled one", asyn
 });
 
 test("DFormInputNumber: steps up from the min and clamps at the max", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   const seats = page.getByRole("spinbutton", { name: "Seats" });
   await expect(page.getByRole("button", { name: "Decrease" })).toBeDisabled(); // at min (1)
@@ -65,7 +66,7 @@ test("DFormInputNumber: steps up from the min and clamps at the max", async ({ p
 });
 
 test("DFormDateField: typing the segments produces a Date in live data", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await birthdaySegment(page, "month,").click();
   await page.keyboard.type("07152026");
@@ -78,7 +79,7 @@ test("DFormDateField: typing the segments produces a Date in live data", async (
 });
 
 test("DFormDatePicker: picking a day from the calendar fills the field, and Escape closes it", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await startsGroup(page).getByRole("button").click();
   // The calendar opens in a popover dialog; its days are gridcells (there is no `grid` role).
@@ -94,7 +95,7 @@ test("DFormDatePicker: picking a day from the calendar fills the field, and Esca
 });
 
 test("DFormTimeField: setting 10:15 stores the HH:mm string", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await page.getByRole("spinbutton", { name: "hour," }).click();
   await page.keyboard.type("1015");
@@ -103,7 +104,7 @@ test("DFormTimeField: setting 10:15 stores the HH:mm string", async ({ page }) =
 });
 
 test("DFormPinInput: typing five digits fills the joined OTP string", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await page.getByRole("textbox", { name: "pin input 1 of 5" }).click();
   await page.keyboard.type("12345");
@@ -112,7 +113,7 @@ test("DFormPinInput: typing five digits fills the joined OTP string", async ({ p
 });
 
 test("DFormPinInput: an incomplete code fails the min-length rule on blur", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await page.getByRole("textbox", { name: "pin input 1 of 5" }).click();
   await page.keyboard.type("123");
@@ -122,7 +123,7 @@ test("DFormPinInput: an incomplete code fails the min-length rule on blur", asyn
 });
 
 test("DFormSwitch: toggles by click and by keyboard", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   const newsletter = page.getByRole("switch", { name: "Newsletter" });
   await newsletter.click();
@@ -135,7 +136,7 @@ test("DFormSwitch: toggles by click and by keyboard", async ({ page }) => {
 });
 
 test("submitting the empty form surfaces every required field's error at once", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   // Toggle the (validator-free) Newsletter switch to make the form dirty so Submit enables.
   // A text field can't be used to dirty the form here: clicking Submit blurs it first, which
@@ -151,7 +152,7 @@ test("submitting the empty form surfaces every required field's error at once", 
 });
 
 test("a fully valid form submits with every value typed intact", async ({ page }) => {
-  await page.goto("/form-ui");
+  await gotoHydrated(page, "/form-ui");
 
   await page.getByRole("textbox", { name: "Name" }).fill("Jane");
   await page.getByRole("textbox", { name: "Email" }).fill("jane@example.com");

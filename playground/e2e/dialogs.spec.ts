@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // Against /dialogs: @directorkit/dialogs holds state, not paint (ADR-0017). The playground's
 // DialogHost is the consumer's rendering shell; these tests drive the state contract through
@@ -7,7 +8,7 @@ import { expect, test } from "./fixtures";
 // asserted here.
 
 test("opening the picker shows a dialog; choosing a value resolves it to the opener", async ({ page }) => {
-  await page.goto("/dialogs");
+  await gotoHydrated(page, "/dialogs");
 
   await page.getByRole("button", { name: "Open picker" }).click();
   const dialog = page.getByRole("dialog");
@@ -21,7 +22,7 @@ test("opening the picker shows a dialog; choosing a value resolves it to the ope
 });
 
 test("Escape closes an open dialog", async ({ page }) => {
-  await page.goto("/dialogs");
+  await gotoHydrated(page, "/dialogs");
 
   await page.getByRole("button", { name: "Open picker" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -31,7 +32,7 @@ test("Escape closes an open dialog", async ({ page }) => {
 });
 
 test("clicking the overlay closes an open dialog", async ({ page }) => {
-  await page.goto("/dialogs");
+  await gotoHydrated(page, "/dialogs");
 
   await page.getByRole("button", { name: "Open picker" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -42,7 +43,7 @@ test("clicking the overlay closes an open dialog", async ({ page }) => {
 });
 
 test("a stacked dialog closes back to the one beneath it", async ({ page }) => {
-  await page.goto("/dialogs");
+  await gotoHydrated(page, "/dialogs");
 
   await page.getByRole("button", { name: "Open stack" }).click();
   await expect(page.getByText("Outer dialog")).toBeVisible();
@@ -57,7 +58,7 @@ test("a stacked dialog closes back to the one beneath it", async ({ page }) => {
 });
 
 test("navigating away unregisters and dismisses open dialogs", async ({ page }) => {
-  await page.goto("/dialogs");
+  await gotoHydrated(page, "/dialogs");
 
   await page.getByRole("button", { name: "Open picker" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
