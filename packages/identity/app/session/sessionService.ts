@@ -18,8 +18,8 @@ export type LoginOutcome
     | { readonly status: "ALREADY_AUTHORIZED" }
     | { readonly status: "MFA_REQUIRED", readonly challengeId: string, readonly mfaType: string };
 
-export interface SessionServiceDeps {
-  store: IdentitySessionStore
+export interface SessionServiceDeps<TUser = IdentityUser> {
+  store: IdentitySessionStore<TUser>
   api: IdentityTokenApi
   /**
    * Fetches the currently-authenticated user (the `me` call). Injected so the
@@ -30,7 +30,7 @@ export interface SessionServiceDeps {
    * `classifyFetchUser`, which reads `IsNotAuthorizedForUserData` as the API
    * answering "nobody" and anything else as no answer at all.
    */
-  fetchUser: () => Promise<LoginResult<IdentityUser>>
+  fetchUser: () => Promise<LoginResult<TUser>>
   logger?: SessionLogger
   /**
    * Default for `bootstrap`'s `canRecover` when the caller gives no hint. The Nuxt
@@ -54,20 +54,20 @@ export interface SessionServiceDeps {
  * refresh and logout. All effects (HTTP, user fetch, state) are injected, so
  * the flows are deterministic and testable without module mocking.
  */
-export function createIdentitySession({
+export function createIdentitySession<TUser = IdentityUser>({
   store,
   api,
   fetchUser,
   logger = noopIdentityLogger,
   canRecoverByDefault = () => true,
   crossTab = passThroughCrossTab,
-}: SessionServiceDeps) {
+}: SessionServiceDeps<TUser>) {
   /**
    * Runs the "me" call and applies a success to the store, handing back the classified
    * outcome so a caller that cares *why* it failed — the bootstrap does; nobody else —
    * can still see it.
    */
-  async function loadUser(): Promise<FetchUserOutcome> {
+  async function loadUser(): Promise<FetchUserOutcome<TUser>> {
     const outcome = classifyFetchUser(await fetchUser());
 
     if (outcome.status === FetchUserOutcomes.Ok) {

@@ -38,14 +38,14 @@ async function signOut() {
   await identity.logout();
 }
 
-// A forced refresh, as the keep-alive dialog's "stay signed in" sends it. With several tabs open the
+// A forced refresh, as a keep-alive dialog's "stay signed in" would send it. With several tabs open the
 // layer serialises these behind a Web Lock, so the mock backend sees one request per browser profile.
 const refreshStatus = ref<"idle" | "refreshing" | "done">("idle");
 
 async function refreshNow() {
   refreshStatus.value = "refreshing";
   try {
-    await identity.session._keepAlive.refreshSession();
+    await identity.session.lifecycle?.refreshNow();
   }
   finally {
     refreshStatus.value = "done";

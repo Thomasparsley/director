@@ -9,7 +9,8 @@ import { SessionStatuses } from "../session/types";
 import type { IdentityApi } from "../types/identityApi";
 import type { IdentityUser } from "../types/user";
 
-import { useIdentity, useIdentityInstance } from "./useIdentity";
+import { createIdentity } from "./createIdentity";
+import { useIdentity } from "./useIdentity";
 
 const aUser = { name: "a" } as IdentityUser;
 
@@ -38,7 +39,7 @@ describe("useIdentity", () => {
 
   it("hands back the instance the plugin provided", () => {
     withApi();
-    const instance = useIdentityInstance(options);
+    const instance = createIdentity(options);
     (useNuxtApp() as Record<string, unknown>).$identityInstance = instance;
 
     expect(useIdentity()).toBe(instance);
@@ -50,7 +51,7 @@ describe("the identity instance", () => {
 
   it("groups the surface by question, and keeps login/logout flat", () => {
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
 
     expect(Object.keys(identity).sort()).toEqual(
       ["login", "logout", "permissions", "session", "viewer"],
@@ -62,7 +63,7 @@ describe("the identity instance", () => {
   // cannot tell them apart server-renders "Sign in" at a user who never logged out.
   it("reports an unsettled session as unsettled, not as anonymous", () => {
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
 
     expect(identity.session.status.value).toBe(SessionStatuses.Unknown);
     expect(identity.viewer.isAuthorized.value).toBe(false);
@@ -74,7 +75,7 @@ describe("the identity instance", () => {
     ["authenticated", (store: ReturnType<typeof createNuxtSessionStore>) => store.setAuthenticated(aUser)],
   ])("settles once the machine reaches %s", (_name, settle) => {
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
     settle(createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames }));
 
     expect(identity.viewer.isSessionSettled.value).toBe(true);
@@ -82,14 +83,14 @@ describe("the identity instance", () => {
 
   it("exposes the same settled flag under session, for guards that never touch the viewer", () => {
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
 
     expect(identity.session.isSettled).toBe(identity.viewer.isSessionSettled);
   });
 
   it("surfaces why the session expired, beside the status", () => {
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
     createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames }).setExpired("refresh-rejected");
 
     expect(identity.session.status.value).toBe(SessionStatuses.Expired);
@@ -99,7 +100,7 @@ describe("the identity instance", () => {
   it("reads the viewer off the store once a user loads", async () => {
     cookieSeeds[defaultIdentityCookieNames.hasAccessToken] = "true";
     withApi();
-    const identity = useIdentityInstance(options);
+    const identity = createIdentity(options);
 
     await identity.session.refetchMe();
 

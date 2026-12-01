@@ -2,8 +2,8 @@ import { defineNuxtPlugin } from "#app";
 
 import { createNuxtSessionStore } from "../composables/createNuxtSessionStore";
 import { resolveIdentityOptionsFromAppConfig } from "../composables/resolveIdentityOptionsFromAppConfig";
-import { useIdentityInstance } from "../composables/useIdentity";
-import type { IdentityInstance } from "../composables/useIdentity";
+import { createIdentity } from "../composables/createIdentity";
+import type { IdentityInstance } from "../session/identityInstance";
 import { IdentityNotConfiguredError } from "../errors/identityError";
 import type { ResolvedIdentityOptions } from "../config";
 import { planSsrSession, SessionBootstrapPlans } from "../session/bootstrapPlan";
@@ -39,7 +39,7 @@ export default defineNuxtPlugin({
       return { provide: { identityInstance: undefined as IdentityInstance | undefined } };
     }
 
-    const identityInstance: IdentityInstance | undefined = useIdentityInstance(options);
+    const identityInstance: IdentityInstance | undefined = createIdentity(options);
 
     if (import.meta.server) {
       // SSR: resolve the session from the incoming cookies so the first paint and

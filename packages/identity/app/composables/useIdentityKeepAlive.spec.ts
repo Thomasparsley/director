@@ -1,28 +1,29 @@
 import { effectScope, ref } from "vue";
-import type { Ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetNuxtAppStub, useNuxtApp } from "../../test/nuxtApp";
+import { IdentityNotConfiguredError } from "../errors/identityError";
+import type { KeepAliveBinding, KeepAliveTiming } from "../session/keepAliveHost";
+import type { IdentityLogger } from "../utils/logger";
 
 import { useIdentityKeepAlive } from "./useIdentityKeepAlive";
 
 const SEC = 1_000;
 const BASE = Date.parse("2030-01-01T00:00:00.000Z");
 
-/** The seam `useIdentityInstance` leaves late-bindable, recorded instead of wired. */
-function fakeInstance() {
+/** The keep-alive host an instance built with keep-alive offers, recording what is attached. */
+function fakeInstance(timing: KeepAliveTiming, logger: IdentityLogger) {
   const keepAlive = {
+    timing,
+    logger,
     expiresAtMs: ref<number | null>(BASE + 60 * SEC),
     refreshSession: vi.fn().mockResolvedValue(undefined),
     expireSession: vi.fn().mockResolvedValue(undefined),
-    setIdleSource: vi.fn<(source: Ref<boolean>) => void>(),
-    setIdleRefreshDueHandler: vi.fn<(fn: () => void) => void>(),
-    setExpiredHandler: vi.fn(),
-    setPromptReloginHandler: vi.fn(),
+    attach: vi.fn<(binding: KeepAliveBinding) => () => void>(() => () => {}),
   };
   (useNuxtApp() as Record<string, unknown>).$identityInstance = {
     viewer: { isAuthorized: ref(true) },
-    session: { _keepAlive: keepAlive },
+    session: { keepAlive },
   };
   return keepAlive;
 }
@@ -36,18 +37,16 @@ describe("useIdentityKeepAlive", () => {
   afterEach(() => vi.useRealTimers());
 
   function mount(timing: { keepAliveCountdownMs: number, idleAfterMs?: number }) {
-    const keepAlive = fakeInstance();
-    const openDialog = vi.fn();
     const logger = { log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const keepAlive = fakeInstance({ keepAliveSafetyMarginMs: SEC, idleAfterMs: 100, ...timing }, logger);
+    const openDialog = vi.fn();
     const scope = effectScope();
     scope.run(() => useIdentityKeepAlive({
-      timing: { keepAliveSafetyMarginMs: SEC, idleAfterMs: 100, ...timing },
-      logger,
       openDialog,
       closeDialog: vi.fn(),
     }));
     // The renewal falling due while the user is idle: the lifecycle calls this handler.
-    const renewalDueWhileIdle = () => keepAlive.setIdleRefreshDueHandler.mock.calls[0]![0]();
+    const renewalDueWhileIdle = () => keepAlive.attach.mock.calls[0]![0].onIdleRefreshDue();
     return { keepAlive, openDialog, logger, scope, renewalDueWhileIdle };
   }
 
@@ -84,12 +83,12 @@ describe("useIdentityKeepAlive", () => {
 
   it("hands the instance an idle source that trips after the idleAfterMs it was given", () => {
     const { keepAlive, scope } = mount({ keepAliveCountdownMs: 7 * SEC, idleAfterMs: 1_000 });
-    const idle = keepAlive.setIdleSource.mock.calls[0]![0];
+    const { isIdle } = keepAlive.attach.mock.calls[0]![0];
 
     vi.advanceTimersByTime(999);
-    expect(idle.value).toBe(false);
+    expect(isIdle()).toBe(false);
     vi.advanceTimersByTime(1);
-    expect(idle.value).toBe(true);
+    expect(isIdle()).toBe(true);
     scope.stop();
   });
 
@@ -100,5 +99,31 @@ describe("useIdentityKeepAlive", () => {
 
     expect(logger.debug).toHaveBeenCalledWith("Keep-alive dialog opened", expect.anything());
     scope.stop();
+  });
+
+  it("throws a descriptive error on an instance built without keep-alive", () => {
+    (useNuxtApp() as Record<string, unknown>).$identityInstance = {
+      viewer: { isAuthorized: ref(true) },
+      session: { keepAlive: undefined },
+    };
+    const scope = effectScope();
+
+    expect(() => scope.run(() => useIdentityKeepAlive({ openDialog: vi.fn(), closeDialog: vi.fn() })))
+      .toThrow(IdentityNotConfiguredError);
+    expect(() => scope.run(() => useIdentityKeepAlive({ openDialog: vi.fn(), closeDialog: vi.fn() })))
+      .toThrow(/keepAlive/);
+    scope.stop();
+  });
+
+  it("hands idle-gating and expiry back when its scope is disposed", () => {
+    const detach = vi.fn();
+    const keepAlive = fakeInstance({ keepAliveCountdownMs: SEC, keepAliveSafetyMarginMs: SEC, idleAfterMs: 100 }, { log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() });
+    keepAlive.attach.mockReturnValue(detach);
+    const scope = effectScope();
+    scope.run(() => useIdentityKeepAlive({ openDialog: vi.fn(), closeDialog: vi.fn() }));
+
+    scope.stop();
+
+    expect(detach).toHaveBeenCalledOnce();
   });
 });

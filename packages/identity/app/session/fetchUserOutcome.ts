@@ -30,7 +30,7 @@ const REJECTING_ERRORS: ReadonlySet<LoginErrorResults> = new Set([
  * not recognise is treated as `Unavailable`, which is the conservative reading: the
  * client retries rather than painting a logged-out shell over a live session.
  */
-export function classifyFetchUser(result: LoginResult<IdentityUser>): FetchUserOutcome {
+export function classifyFetchUser<TUser = IdentityUser>(result: LoginResult<TUser>): FetchUserOutcome<TUser> {
   if (result.success) {
     return { status: FetchUserOutcomes.Ok, user: result.value };
   }

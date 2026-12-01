@@ -6,7 +6,7 @@ import type { StepUpChallengeRequest } from "../types/api";
 import type { IdentityChallengeApi } from "../types/identityApi";
 import type { IdentityLogger } from "../utils/logger";
 
-import type { IdentitySession } from "./useIdentityAuthentication";
+import type { IdentitySession } from "../session/identityInstance";
 
 /**
  * The failures that are about the *transport*, not about the challenge — the request was

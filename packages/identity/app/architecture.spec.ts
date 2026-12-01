@@ -101,6 +101,9 @@ describe("the store contract (tier 0)", () => {
     "session/identitySessionStore.ts",
     "session/sessionService.ts",
     "session/crossTabExchange.ts",
+    "session/identityInstance.ts",
+    "session/keepAliveHost.ts",
+    "session/reloginCoordinator.ts",
   ];
 
   it.each(tierZero)("%s imports no Nuxt, directly or through what it imports", (entry) => {
@@ -138,5 +141,28 @@ describe("the store contract (tier 0)", () => {
 
     expect(survivors).toEqual([]);
     expect(files.map(file => relative(appDir, file))).not.toContain("session/store.ts");
+  });
+});
+
+describe("the assembly seams (K3)", () => {
+  const files = sourceFiles(appDir);
+
+  it("_keepAlive, its four setters and the old instance factory are gone from the tree", () => {
+    const survivors = files
+      .filter(file => /_keepAlive|setIdleSource|setIdleRefreshDueHandler|setExpiredHandler|setPromptReloginHandler|useIdentityInstance/.test(readFileSync(file, "utf8")))
+      .map(file => relative(appDir, file));
+
+    expect(survivors).toEqual([]);
+  });
+
+  it("the layer's own wiring, tier 1 and tier 2, sits outside session/ and above it", () => {
+    expect(files.map(file => relative(appDir, file))).toEqual(
+      expect.arrayContaining([
+        "composables/createIdentity.ts",
+        "composables/bindWakeSignals.ts",
+        "composables/bindLifecycleToAuthorization.ts",
+        "composables/useIdentityRelogin.ts",
+      ]),
+    );
   });
 });
