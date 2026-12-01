@@ -28,6 +28,14 @@ const userForm = useFormGroup({
 
 const submitted = ref<string | null>(null);
 
+// The form is server-rendered, so its inputs are in the DOM — and fillable — before
+// the handlers and v-model bindings exist; hydration then resets whatever was typed.
+// This flag is the signal e2e specs wait on (it flips only once the page has mounted).
+const hydrated = ref(false);
+onMounted(() => {
+  hydrated.value = true;
+});
+
 const { isDisabled, isLoading, executeSubmit } = useFormSubmit(userForm, async () => {
   // Pretend to talk to an API so the pending state is visible.
   await new Promise(resolve => setTimeout(resolve, 800));
@@ -48,7 +56,7 @@ function fillExample() {
 </script>
 
 <template>
-  <div class=":uno: flex flex-col gap-8">
+  <div class=":uno: flex flex-col gap-8" :data-hydrated="hydrated">
     <p class=":uno: text-gray-600 dark:text-gray-300">
       <code>@directorkit/forms</code> demo — <code>useFormGroup</code> + <code>useFormControl</code>
       with validators, transformers and <code>useFormSubmit</code>.
