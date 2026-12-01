@@ -182,7 +182,7 @@ describe("createIdentitySession - the 401 split", () => {
       expect(a.store.expiredReason.value).toBe(SessionExpiredReasons.RefreshRejected);
     });
 
-    it("settles RefreshRejected on a second missing answer and never logs out", async () => {
+    it("settles RefreshRejected on a second missing answer without clearing or logging out", async () => {
       const { api, answer, tab } = setup({ expiresAtMs: 1_000_000 + 5_000 });
       const a = tab();
       answer(missing, missing);
@@ -191,10 +191,12 @@ describe("createIdentitySession - the 401 split", () => {
 
       expect(api.sendRefreshAccessTokenRequest).toHaveBeenCalledTimes(2);
       expect(api.sendLogoutRequest).not.toHaveBeenCalled();
+      expect(a.store.clearToken).not.toHaveBeenCalled();
+      expect(a.store.status.value).toBe(SessionStatuses.Expired);
       expect(a.store.expiredReason.value).toBe(SessionExpiredReasons.RefreshRejected);
     });
 
-    it("logs out for a final stale answer after a missing one", async () => {
+    it("logs out and clears for a final stale answer after a missing one", async () => {
       const { api, answer, tab } = setup({ expiresAtMs: 1_000_000 + 5_000 });
       const a = tab();
       answer(missing, stale);
@@ -202,6 +204,7 @@ describe("createIdentitySession - the 401 split", () => {
       await a.session.refreshAccessToken();
 
       expect(api.sendLogoutRequest).toHaveBeenCalledTimes(1);
+      expect(a.store.clearToken).toHaveBeenCalled();
       expect(a.store.status.value).toBe(SessionStatuses.Expired);
     });
 

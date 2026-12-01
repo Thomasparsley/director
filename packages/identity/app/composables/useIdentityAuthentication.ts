@@ -1,7 +1,7 @@
 import { useNuxtApp } from "#app";
 
 import { browserLockManager, createCrossTabExchange, identityLockName } from "../session/crossTabExchange";
-import { createIdentitySession }from "../session/sessionService";
+import { createIdentitySession } from "../session/sessionService";
 import { useSessionStore } from "../session/store";
 
 import { useIdentityRuntime } from "./useIdentityRuntime";

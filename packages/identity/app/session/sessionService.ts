@@ -265,7 +265,11 @@ export function createIdentitySession({
         // prefill) rather than silently going anonymous — the token lifecycle
         // observes the cleared token and surfaces the re-login dialog.
         logger.warn(`Access token refresh rejected (${outcome.refusal}), session expired`);
-        store.clearToken();
+        // A final `Missing` is the browser leaving the refresh cookie off, not the server ending the
+        // session, so the markers stay (as on the recovery path) for a later attempt to use.
+        if (outcome.refusal !== RefreshErrorResults.Missing) {
+          store.clearToken();
+        }
         store.setExpired(SessionExpiredReasons.RefreshRejected);
         return;
       case "Failed":

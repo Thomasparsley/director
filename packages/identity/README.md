@@ -273,7 +273,7 @@ makeIdentityApiClient(baseUrl, {
 | --- | --- | --- | --- |
 | `Unauthorized` | The session is dead (or the code is unknown, or `refreshRefusals` is not set). | Settles `Expired(RefreshRejected)` at once. | `Rejected` at once. |
 | `Stale` | The refresh cookie matched no session; nothing was deleted. | Retried once. A second `Stale` awaits `api.sendLogoutRequest()` inside the lock, then settles `Expired(RefreshRejected)`. | Retried once. A second `Stale` logs out inside the lock, clears the cookies and returns `Rejected`. |
-| `Missing` | The browser sent no refresh cookie (a known WebKit bug). | Retried once. A second `Missing` settles `Expired(RefreshRejected)`; **no logout request is sent.** | Retried once. A second `Missing` returns `Rejected`; **nothing is cleared and no logout request is sent.** |
+| `Missing` | The browser sent no refresh cookie (a known WebKit bug). | Retried once. A second `Missing` settles `Expired(RefreshRejected)`; **the markers are not cleared and no logout request is sent.** | Retried once. A second `Missing` returns `Rejected`; **nothing is cleared and no logout request is sent.** |
 | `FailedToSendRequest`, `FailedToRefresh` | The server was not reached, or answered something unusable. | Throws, so the refresh loop's backoff engages. Never retried here. | `Unreachable`. |
 
 How the retry runs:
