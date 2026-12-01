@@ -315,7 +315,7 @@ at all — noted in `filters-package-origin` memory):
 
 Against `/identity`, where the playground plays the consumer: `@directorkit/identity`
 holds the session state and the app supplies the backend as an in-browser mock
-through the `IdentityApi` interface in `app.config` (`demo` / `demo`). Unit specs
+through the `IdentityApi` interface, supplied in the app's own plugin file (`demo` / `demo`). Unit specs
 already cover the state machine with fakes; what only a browser proves is that the
 plugin, the marker cookies and hydration agree.
 

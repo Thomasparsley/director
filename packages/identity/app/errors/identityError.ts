@@ -52,8 +52,8 @@ export abstract class IdentityError extends Error {
 
 /**
  * `useIdentity()` found no `$identityInstance`. Always a wiring mistake — the layer
- * extended without `identity.api` configured, the plugin missing from the build, or
- * a composable called outside a Nuxt app (a unit test that forgot its harness).
+ * extended but the app has no `app/plugins/identity.ts` (the layer registers none), the
+ * plugin ran under another instance name, or a composable called outside a Nuxt app (a unit test that forgot its harness).
  * Never a runtime condition to recover from.
  */
 export class IdentityInstanceMissingError extends IdentityError {
@@ -65,8 +65,8 @@ export class IdentityInstanceMissingError extends IdentityError {
   constructor(instanceName: string = defaultIdentityName) {
     super(
       instanceName === defaultIdentityName
-        ? "Identity instance not found. Configure `identity` in app.config (at minimum "
-          + "`identity.api`) so the identity plugin can boot."
+        ? "Identity instance not found. The layer registers no plugin of its own: add "
+          + "`app/plugins/identity.ts` with `defineNuxtPlugin({ name: \"identityInstance\", enforce: \"pre\", setup: identityPluginSetup({ api }) })`."
         : `Identity instance "${instanceName}" not found. Create it with createIdentity({ name: "${instanceName}", ... }) `
           + "and provide it (the plugin, or provideIdentity) before useIdentity(name) runs.",
     );

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -104,6 +104,7 @@ describe("the store contract (tier 0)", () => {
     "session/identityInstance.ts",
     "session/keepAliveHost.ts",
     "session/reloginCoordinator.ts",
+    "session/bootstrapPolicy.ts",
   ];
 
   it.each(tierZero)("%s imports no Nuxt, directly or through what it imports", (entry) => {
@@ -164,5 +165,59 @@ describe("the assembly seams (K3)", () => {
         "composables/useIdentityRelogin.ts",
       ]),
     );
+  });
+});
+
+describe("the app owns its plugin (K5)", () => {
+  const files = sourceFiles(appDir);
+  const packageRoot = resolve(appDir, "..");
+  const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as { files: string[] };
+
+  it("the layer has no app/plugins directory, so nothing registers itself", () => {
+    expect(existsSync(join(appDir, "plugins"))).toBe(false);
+    expect(files.map(file => relative(appDir, file)).filter(file => file.startsWith("plugins/"))).toEqual([]);
+  });
+
+  it("package.json `files` ships nothing from app/plugins/", () => {
+    const shipped = manifest.files.filter(entry => !entry.startsWith("!"));
+
+    // `app` is shipped as a whole directory, so the guarantee is that the directory is gone.
+    expect(shipped).toContain("app");
+    expect(shipped.filter(entry => /plugins/.test(entry))).toEqual([]);
+    expect(existsSync(join(packageRoot, "app/plugins"))).toBe(false);
+  });
+
+  it("nuxt.config.ts registers no plugin and no addPlugin call exists in the layer", () => {
+    expect(readFileSync(join(packageRoot, "nuxt.config.ts"), "utf8")).not.toMatch(/\bplugins\b|addPlugin/);
+    expect(files.filter(file => /addPlugin/.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
+  it("the layer calls defineNuxtPlugin nowhere: the app writes the call, so Nuxt can read its metadata", () => {
+    const callers = files
+      .filter(file => /import[^;]*defineNuxtPlugin/.test(readFileSync(file, "utf8")))
+      .map(file => relative(appDir, file));
+
+    expect(callers).toEqual([]);
+    expect(files.filter(file => /defineIdentityPlugin/.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
+  // Nuxt reads a plugin's `name`, `enforce`, `dependsOn` and `parallel` at build time, only from a
+  // literal `defineNuxtPlugin(...)` call (nuxt `extractMetadata`). The plugin specs call `setup`
+  // directly and cannot see that, so the playground's file is held to the literal form here.
+  it("the playground's identity plugin is a literal defineNuxtPlugin call with enforce: \"pre\"", () => {
+    const source = readFileSync(join(packageRoot, "../../playground/app/plugins/identity.ts"), "utf8")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+    expect(source).toMatch(/export default defineNuxtPlugin\(\{/);
+    expect(source).toMatch(/name: "identityInstance"/);
+    expect(source).toMatch(/enforce: "pre"/);
+    expect(source).toMatch(/parallel: true/);
+    expect(source).toMatch(/setup: identityPluginSetup\(/);
+  });
+
+  it("the bootstrap policy imports only from session/ and only relatively", () => {
+    const specifiers = importsOf(join(appDir, "session/bootstrapPolicy.ts"));
+
+    expect(specifiers.every(specifier => specifier.startsWith("./") || specifier === "vue")).toBe(true);
   });
 });

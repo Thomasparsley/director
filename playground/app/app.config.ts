@@ -1,26 +1,10 @@
 import type { GqlAppConfig } from "#layers/director-gql/app/types/appConfig";
-import type { IdentityOptions } from "#layers/director-identity/app/config";
 
-import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
-
-import { makeIdentityMockApi } from "./utils/identityMockApi";
-import { makePasskeyMockApi } from "./utils/passkeyMockApi";
 import { pushGqlNotice } from "./utils/gqlNotices";
 
-// The playground's identity backend is an in-browser mock (demo / demo) — the point
-// is demonstrating the layer's consumer contract: hand `identity.api` an object
-// implementing `IdentityApi`, however your project talks to its backend.
+// Identity is not configured here any more: the app owns its plugin (`plugins/identity.ts`) and
+// passes its options in as values.
 export default defineAppConfig({
-  identity: {
-    api: makeIdentityMockApi(),
-
-    // Both halves, because the layer reports passkey support only when it has both. The
-    // ceremony is imported HERE, by the app, and not by the layer: `@simplewebauthn/browser`
-    // would otherwise land in every consumer's TypeScript program (see transports/passkey.ts).
-    passkeyApi: makePasskeyMockApi(),
-    passkeyCeremony: makePasskeyCeremony(),
-  } satisfies IdentityOptions,
-
   // @directorkit/gql talks to the playground's own toy server (server/api/graphql.post.ts).
   gql: {
     // SSR fetches over HTTP like any other client, so the server side needs an absolute

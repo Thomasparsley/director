@@ -22,28 +22,28 @@ export default defineNuxtConfig({
 });
 ```
 
-The layer's plugin boots the session automatically — but it refuses to boot (with a
-dev warning) until you configure it. Adding the layer is safe but inert until then.
+**Extending the layer does nothing until the app adds its own plugin file.** The layer registers
+no plugin: the app writes `app/plugins/identity.ts` (below), and that file is what builds the
+instance and boots the session. Without it `useIdentity()` throws `IdentityInstanceMissingError`.
 
-## Configure the plugin
+## Add the plugin
 
 Configuration is **values the app passes in**: an `IdentityOptions` object, normalised by
 `resolveIdentityOptions(options)` (tier 0, no Nuxt import). Only `api` is required;
-everything else has defaults. Nothing in the layer reads app config on its own — the
-bundled plugin does it once, through the opt-in `resolveIdentityOptionsFromAppConfig()`,
-and passes the result down. So the `identity` key of `app.config` is one way to hand the
-plugin its options; build them in code instead and pass them to `resolveIdentityOptions`
-when you assemble the blocks yourself. Type the entry with `satisfies IdentityOptions`
-(the layer deliberately does not augment `nuxt/schema` — a layer ships raw source, and
-augmentation does not survive being compiled by the consumer's program):
+everything else has defaults. The app's plugin file is a literal `defineNuxtPlugin` whose `setup`
+is `identityPluginSetup(options)` (auto-imported from the layer): it resolves the options, builds
+the instance with `createIdentity`, bootstraps its session and provides it.
 
 ```ts
-// app/app.config.ts
-import type { IdentityOptions } from "#layers/director-identity/app/config";
+// app/plugins/identity.ts
 import { makeIdentityApiClient } from "#layers/director-identity/app/utils/identityApi";
 
-export default defineAppConfig({
-  identity: {
+export default defineNuxtPlugin({
+  name: "identityInstance",
+  enforce: "pre",
+  parallel: true,
+  // dependsOn: ["gqlClient"], // identity after the app's GraphQL client
+  setup: identityPluginSetup({
     // REQUIRED — how this app talks to its identity backend. A plain object, not a factory;
     // the logger the REST client takes is yours to pass in.
     api: {
@@ -51,15 +51,46 @@ export default defineAppConfig({
       ...makeIdentityApiClient(identityApiUrl, { logger: makeMyLogger("Identity:Api") }),
       // …and the app writes only the "who am I" call, in whatever transport it uses.
       fetchUser: async () => {
-        const me = await fetchMeSomehow(); // REST, GraphQL, anything
+        const me = await fetchMeSomehow(); // placeholder: REST, GraphQL, anything
         return me
           ? { success: true, value: me }
           : { success: false, error: LoginErrorResults.FailedToFetchMe };
       },
     },
-  } satisfies IdentityOptions,
+  }),
 });
 ```
+
+(`identityApiUrl`, `makeMyLogger` and `fetchMeSomehow` are placeholders for your own.)
+
+**Write the `defineNuxtPlugin({ ... })` call yourself, with `name`, `enforce`, `dependsOn` and
+`parallel` as literals.** Nuxt reads those four out of the source at build time and only from a
+literal `defineNuxtPlugin(...)` call; a helper that wrapped the call would lose them (the plugin
+would run at order 0 instead of `pre`). The layer therefore ships only the `setup`.
+
+`identityPluginSetup(options, setupOptions?)`:
+
+| Setup option | Default | Meaning |
+| --- | --- | --- |
+| `instanceName` | `"identity"` | The instance's name (it wins over `options.name`); see Named instances. For a named instance use the plugin `name: "identityInstance:<instanceName>"`, so two identity plugins never share a name |
+| `skipBootstrap` | none | `() => boolean`, checked once when the plugin runs. On `true` the instance is built and provided but its session is not bootstrapped (a parked request, a tenant still resolving) |
+
+The plugin metadata is yours, and the defaults are the ones above: `name` `"identityInstance"`,
+`enforce` `"pre"`, `parallel` `true`. List plugins identity must follow in `dependsOn` (the GraphQL
+client, or the plugin that resolves a tenant). A plugin that calls `useIdentity()` in its own setup
+needs `dependsOn: ["identityInstance"]`.
+
+`options` may also be a function `(nuxtApp) => IdentityOptions`, for options that need the Nuxt
+app (runtime config, a client an earlier plugin provided). To keep the options in
+`app.config` instead, read them yourself with the opt-in
+`resolveIdentityOptionsFromAppConfig(name?)`, the one module that calls `useAppConfig()`, and
+type the entry with `satisfies IdentityOptions` (the layer deliberately does not augment
+`nuxt/schema` — a layer ships raw source, and augmentation does not survive being compiled by the
+consumer's program).
+
+The bootstrap policy `identityPluginSetup` applies is exported on its own, for an app that
+writes its own plugin: `bootstrapIdentityOnServer(instance, store)` and
+`bootstrapIdentityOnClient(instance, nuxtApp)` (tier 0, `app/session/bootstrapPolicy.ts`).
 
 ### The `IdentityApi` interface
 
@@ -141,7 +172,8 @@ key derives from it, so two names share no state, no cookie ref, no memo and no 
 
 ```ts
 const bearer = createIdentity(resolveIdentityOptions({ name: "bearer", api, cookies: bearerCookies }));
-// ...provide it on the Nuxt app (the plugin) or to a component subtree (provideIdentity(bearer, "bearer"))
+// ...provide it on the Nuxt app (a plugin: setup: identityPluginSetup(options, { instanceName: "bearer" })) or to a
+// component subtree (provideIdentity(bearer, "bearer"))
 const identity = useIdentity("bearer");
 const typed = useIdentity<MyBearerUser>("bearer"); // another user shape
 ```
@@ -160,13 +192,17 @@ for a name it cannot find; it never hands back the default in place of a missing
 `useIdentityRelogin(handler, name?)` and `useIdentityKeepAlive(options, name?)` take the same
 optional name.
 
+In dev, building a second instance on the default cookie names warns (it does not throw): the
+cookies are one login in the browser, so logging out of one expires the cookies the other is still
+reading. Give each instance its own `cookies`.
+
 **Two instances that deliberately share one refresh cookie must pass the same
 `crossTab.lockName`**, or their token exchanges will not wait on each other and will race to
 rotate the same token. Instances with their own cookies need nothing: their locks differ by name.
 
 ## Use it
 
-The plugin creates one identity instance per app and provides it; read it anywhere
+Your plugin creates one identity instance per app and provides it; read it anywhere
 with the auto-imported `useIdentity()`:
 
 The instance answers three questions, and groups its members by which one — `viewer`
@@ -204,7 +240,7 @@ What the instance gives you:
 | `logout()` | Logs out server-side and clears local state unconditionally |
 | `session.status`, `session.expiredReason`, `session.isSettled` | The state machine's own view |
 | `session.whenSettled()` | Resolves once the session is no longer `unknown` — await this in route guards |
-| `session.bootstrap()` | Resolves the initial session (single-flight; the plugin already calls it) |
+| `session.bootstrap()` | Resolves the initial session (single-flight; the plugin you defined already calls it) |
 | `session.fetchMe()` / `session.refetchMe()` | (Re)load the current user into the store |
 | `session.recoverAuth()` | Wire into your data layer's auth-error hook (401 interceptor, GraphQL auth exchange) |
 | `session.relogin` | The re-login coordinator behind `useIdentityRelogin()` (see below) |
@@ -215,7 +251,7 @@ Compare `SessionStatuses.Authenticated` and friends rather than the bare strings
 `SessionExpiredReasons`, `SessionRecoveryOutcomes`), so a typo is a compile error
 instead of a comparison that is quietly always false.
 
-Session bootstrap is automatic: on the server the plugin settles the session from the
+Session bootstrap is automatic once your plugin is in place (unless it sets `skipBootstrap`): on the server the plugin settles the session from the
 incoming marker cookies before rendering; on the client it recovers "browser
 restarted, refresh cookie still present" sessions and retries fetches that failed
 during SSR. Silent token renewal runs while the session is authorized — scheduled by
@@ -554,17 +590,18 @@ Two options, and neither is set by default — an app that never enables passkey
 is unaffected by any of this.
 
 ```ts
-// app/app.config.ts
+// app/plugins/identity.ts (the options you pass to identityPluginSetup)
+import type { IdentityOptions } from "#layers/director-identity/app/config";
 import { makePasskeyApiClient } from "#layers/director-identity/app/utils/passkeyApi";
 import { makePasskeyCeremony } from "#layers/director-identity/transports/passkey";
 
-export default defineAppConfig({
-  identity: {
-    api: { /* … */ },
-    passkeyApi: makePasskeyApiClient(identityApiUrl),
-    passkeyCeremony: makePasskeyCeremony(),
-  } satisfies IdentityOptions,
-});
+export const identityOptions = {
+  api: { /* … */ },
+  passkeyApi: makePasskeyApiClient(identityApiUrl),
+  passkeyCeremony: makePasskeyCeremony(),
+} satisfies IdentityOptions;
+
+// export default defineNuxtPlugin({ name: "identityInstance", enforce: "pre", setup: identityPluginSetup(identityOptions) });
 ```
 
 `makePasskeyCeremony` is imported by **your app**, not by the layer, and that is not a

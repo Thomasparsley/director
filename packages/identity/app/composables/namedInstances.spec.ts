@@ -21,6 +21,7 @@ import { useIdentityRelogin } from "./useIdentityRelogin";
 
 const defaults = defaultIdentityCookieNames;
 const bearerCookies = { hasAccessToken: "b_acc", hasRefreshToken: "b_ref", accessTokenExpiry: "b_exp" };
+const secondCookies = { hasAccessToken: "s_acc", hasRefreshToken: "s_ref", accessTokenExpiry: "s_exp" };
 
 const aUser = { name: "a" } as IdentityUser;
 
@@ -313,7 +314,7 @@ describe("named identity instances", () => {
       app().$identityInstance = build();
 
       build({ name: "bearer", cookies: bearerCookies });
-      app()["$identityInstance:bearer"] = build({ name: "second", cookies: bearerCookies });
+      app()["$identityInstance:bearer"] = build({ name: "second", cookies: secondCookies });
 
       expect(identityWarnings(warn)).toEqual([]);
     });
