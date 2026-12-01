@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // Against /gql: @directorkit/gql builds one urql client from `app.config` and the playground
 // points it at its own toy GraphQL server (server/api/graphql.post.ts). These tests drive
@@ -28,7 +29,7 @@ test("the list is server-rendered and hydrates without refetching", async ({ pag
     }
   });
 
-  await page.goto("/gql");
+  await gotoHydrated(page, "/gql");
 
   // Present in the SSR markup, so it is on screen before any client fetch could land.
   await expect(page.getByRole("list", { name: "Books" }).getByRole("listitem").first())
@@ -41,7 +42,7 @@ test("the list is server-rendered and hydrates without refetching", async ({ pag
 });
 
 test("typing in the search box refetches with the new variables", async ({ page }) => {
-  await page.goto("/gql");
+  await gotoHydrated(page, "/gql");
 
   await whenHydrated(page);
 
@@ -59,7 +60,7 @@ test("typing in the search box refetches with the new variables", async ({ page 
 });
 
 test("adding a book round-trips the mutation and shows up in the list", async ({ page }) => {
-  await page.goto("/gql");
+  await gotoHydrated(page, "/gql");
 
   await whenHydrated(page);
 
@@ -81,7 +82,7 @@ test("adding a book round-trips the mutation and shows up in the list", async ({
 });
 
 test("a payload-level error reaches its typed handler, not the notice list", async ({ page }) => {
-  await page.goto("/gql");
+  await gotoHydrated(page, "/gql");
 
   await whenHydrated(page);
 
@@ -99,7 +100,7 @@ test("a payload-level error reaches its typed handler, not the notice list", asy
 });
 
 test("a GraphQL execution error is routed to gql.notify", async ({ page }) => {
-  await page.goto("/gql");
+  await gotoHydrated(page, "/gql");
 
   await whenHydrated(page);
 

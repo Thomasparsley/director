@@ -1,6 +1,7 @@
 import type { CDPSession, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 /**
  * The passkey flow, against a virtual authenticator.
@@ -45,7 +46,7 @@ async function addVirtualAuthenticator(page: Page): Promise<VirtualAuthenticator
 test("a passkey enrols against a real authenticator", async ({ page }) => {
   await addVirtualAuthenticator(page);
 
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -63,7 +64,7 @@ test("a passkey enrols against a real authenticator", async ({ page }) => {
 test("enrolment leaves a credential on the authenticator", async ({ page }) => {
   const { session, authenticatorId } = await addVirtualAuthenticator(page);
 
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -79,7 +80,7 @@ test("enrolment leaves a credential on the authenticator", async ({ page }) => {
 test("an enrolled passkey signs an assertion", async ({ page }) => {
   await addVirtualAuthenticator(page);
 
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -115,7 +116,7 @@ test("a browser without WebAuthn is offered nothing", async ({ page }) => {
     Object.defineProperty(window, "PublicKeyCredential", { value: undefined });
   });
 
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
 
   await expect(page.getByTestId("passkey-signin")).toBeHidden();
 });

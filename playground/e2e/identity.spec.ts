@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // Against /identity: @directorkit/identity holds session state; the playground supplies
 // the backend as an in-browser mock via the `IdentityApi` interface in app.config
@@ -7,14 +8,14 @@ import { expect, test } from "./fixtures";
 // a reload, and logout dropping back to anonymous.
 
 test("bootstrap settles an unauthenticated visit to anonymous", async ({ page }) => {
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
 
   await expect(page.getByText("Session status:")).toContainText("anonymous");
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 test("signing in loads the user, survives a reload, and signs out again", async ({ page }) => {
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
 
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("demo");
@@ -35,7 +36,7 @@ test("signing in loads the user, survives a reload, and signs out again", async 
 });
 
 test("wrong credentials surface an error and stay anonymous", async ({ page }) => {
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
 
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("wrong");
@@ -56,7 +57,7 @@ test("wrong credentials surface an error and stay anonymous", async ({ page }) =
 // wrong, so a MutationObserver installed before the first script is what makes "never
 // flashed" assertable instead of inferred.
 test("a returning visitor is never offered the login they never lost", async ({ page }) => {
-  await page.goto("/identity");
+  await gotoHydrated(page, "/identity");
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password").fill("demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -87,14 +88,14 @@ test("a returning visitor is never offered the login they never lost", async ({ 
 // must see exactly one.
 test("two tabs forcing a refresh together send one refresh request", async ({ context }) => {
   const first = await context.newPage();
-  await first.goto("/identity");
+  await gotoHydrated(first, "/identity");
   await first.getByLabel("Username").fill("demo");
   await first.getByLabel("Password").fill("demo");
   await first.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(first.getByText("Signed in as")).toContainText("Demo User");
 
   const second = await context.newPage();
-  await second.goto("/identity");
+  await gotoHydrated(second, "/identity");
   await expect(second.getByText("Signed in as")).toContainText("Demo User");
 
   await first.evaluate(() => localStorage.setItem("identity-mock:refresh-calls", "0"));

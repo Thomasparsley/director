@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { gotoHydrated } from "./helpers";
 
 // Dark mode is real @nuxtjs/color-mode wiring (classSuffix: "", so the root class is
 // `dark`/`light` and Uno's `.dark` tokens flip with it). The unit suites never see it —
@@ -10,7 +11,7 @@ function mainBackground(page: import("@playwright/test").Page): Promise<string> 
 }
 
 test("toggling the theme flips the root class, repaints a token colour, and persists", async ({ page }) => {
-  await page.goto("/");
+  await gotoHydrated(page, "/");
   const html = page.locator("html");
   await expect(html).toHaveClass(/light/);
   const lightBackground = await mainBackground(page);
@@ -27,7 +28,7 @@ test("toggling the theme flips the root class, repaints a token colour, and pers
 
 test("prefers-color-scheme: dark is honoured on first load", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/");
+  await gotoHydrated(page, "/");
 
   // No toggle, no stored preference — the system setting alone drives the root class.
   await expect(page.locator("html")).toHaveClass(/dark/);
