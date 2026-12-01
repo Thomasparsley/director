@@ -35,7 +35,8 @@ export interface ReloginCoordinator {
 
 export function createReloginCoordinator(): ReloginCoordinator {
   const handlers: ReloginHandler[] = [];
-  let pending: Promise<boolean> | null = null;
+  /** The prompt in flight, the handler entry that owns it and how to settle it early. */
+  let pending: { promise: Promise<boolean>, owner: ReloginHandler, settle: (answer: boolean) => void } | null = null;
 
   async function ask(handler: ReloginHandler, reason: SessionExpiredReason): Promise<boolean> {
     try {
@@ -57,21 +58,36 @@ export function createReloginCoordinator(): ReloginCoordinator {
         if (index !== -1) {
           handlers.splice(index, 1);
         }
+        // The dialog that owned the pending prompt is gone and may never answer: decline it,
+        // so the latch cannot hold every later prompt on a promise that never settles.
+        if (pending?.owner === entry) {
+          pending.settle(false);
+          pending = null;
+        }
       };
     },
 
     prompt(reason) {
       if (pending) {
-        return pending;
+        return pending.promise;
       }
       const handler = handlers.at(-1);
       if (!handler) {
         return Promise.resolve(false);
       }
-      pending = ask(handler, reason).finally(() => {
-        pending = null;
+      let settle!: (answer: boolean) => void;
+      const promise = new Promise<boolean>((resolve) => {
+        settle = resolve;
       });
-      return pending;
+      const current = { promise, owner: handler, settle };
+      pending = current;
+      void ask(handler, reason).then((answer) => {
+        settle(answer);
+        if (pending === current) {
+          pending = null;
+        }
+      });
+      return promise;
     },
   };
 }

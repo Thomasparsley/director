@@ -37,10 +37,6 @@ const serverNoop = {
  * countdown runs out. Unmounting hands idle-gating and expiry back.
  */
 export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
-  if (import.meta.server) {
-    return serverNoop;
-  }
-
   const identity = useIdentity();
   const keepAlive = identity.session.keepAlive;
   if (!keepAlive) {
@@ -49,6 +45,10 @@ export function useIdentityKeepAlive(options: UseIdentityKeepAliveOptions) {
       "[identity] useIdentityKeepAlive() needs keep-alive, and this identity instance was built "
       + "without it. Pass `keepAlive: true` (or its timing) in the identity options.",
     );
+  }
+  // After the check, so a misconfiguration fails on the server render too, not only in the browser.
+  if (import.meta.server) {
+    return serverNoop;
   }
   const { timing, logger } = keepAlive;
   const { isIdle } = createIdentityActivity({ timing });

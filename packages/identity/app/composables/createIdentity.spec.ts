@@ -126,7 +126,29 @@ describe("createIdentity", () => {
       lifecycle.pause();
     });
 
-    it("leaves the session alone when the re-login handler restored it", async () => {
+    it("settles expired, with the reason, before the prompt is answered", async () => {
+      markTokens();
+      const { identity, lifecycle } = build();
+      let release!: (restored: boolean) => void;
+      identity.session.relogin.register(() => new Promise<boolean>((resolve) => {
+        release = resolve;
+      }));
+      await identity.session.refetchMe();
+      lifecycle.resume();
+
+      expireJar();
+      lifecycle.resync();
+      await settle();
+
+      expect(identity.session.status.value).toBe(SessionStatuses.Expired);
+      expect(identity.session.expiredReason.value).toBe("wake-expired");
+      release(false);
+      await settle();
+      expect(identity.session.status.value).toBe(SessionStatuses.Anonymous);
+      lifecycle.pause();
+    });
+
+    it("leaves the handler to restore the session when it answers true", async () => {
       markTokens();
       const { identity, lifecycle } = build();
       identity.session.relogin.register(() => true);
@@ -137,7 +159,8 @@ describe("createIdentity", () => {
       lifecycle.resync();
       await settle();
 
-      expect(identity.session.status.value).toBe(SessionStatuses.Authenticated);
+      // Not cleared: the handler that answered true owns signing the user back in.
+      expect(identity.session.status.value).toBe(SessionStatuses.Expired);
       lifecycle.pause();
     });
   });

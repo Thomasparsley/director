@@ -100,8 +100,10 @@ export function createIdentity<TUser = IdentityUser>(options: ResolvedIdentityOp
       if (gate.handleExpired(reason)) {
         return;
       }
-      // No keep-alive dialog took it: ask the re-login seam. Declined (nothing registered, or
-      // the user gave up) is the bare local logout.
+      // No keep-alive dialog took it: ask the re-login seam. Authorization drops first, as on
+      // the keep-alive path, so the dialog and the status see the expiry and its reason.
+      // Declined (nothing registered, or the user gave up) is the bare local logout.
+      store.setExpired(reason);
       void relogin.prompt(reason).then((restored) => {
         if (!restored) {
           store.clearToken();

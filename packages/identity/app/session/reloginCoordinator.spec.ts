@@ -63,6 +63,36 @@ describe("createReloginCoordinator", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("declines a pending prompt when its handler is unregistered, and asks afresh afterwards", async () => {
+    const coordinator = createReloginCoordinator();
+    const unregister = coordinator.register(() => new Promise<boolean>(() => {}));
+
+    const stuck = coordinator.prompt("auth-error");
+    unregister();
+
+    await expect(stuck).resolves.toBe(false);
+    // Default path: nothing registered.
+    await expect(coordinator.prompt("auth-error")).resolves.toBe(false);
+    // A new handler is asked, not the dead pending prompt.
+    const next = vi.fn().mockResolvedValue(true);
+    coordinator.register(next);
+    await expect(coordinator.prompt("auth-error")).resolves.toBe(true);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a pending prompt when a different handler is unregistered", async () => {
+    const coordinator = createReloginCoordinator();
+    const gate = deferred<boolean>();
+    const unregisterOlder = coordinator.register(() => true);
+    coordinator.register(() => gate.promise);
+
+    const pending = coordinator.prompt("auth-error");
+    unregisterOlder();
+    gate.resolve(true);
+
+    await expect(pending).resolves.toBe(true);
+  });
+
   it("resolves false when the handler throws", async () => {
     const coordinator = createReloginCoordinator();
     coordinator.register(() => {
