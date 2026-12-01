@@ -11,8 +11,18 @@ async function readLiveData(page: import("@playwright/test").Page): Promise<Reco
   return JSON.parse(text ?? "{}");
 }
 
-test("submit is disabled on a pristine form and enabled once edited", async ({ page }) => {
+/**
+ * The page is server-rendered, so its inputs and buttons are interactive before Vue has
+ * attached handlers; an action in that window is silently lost when hydration resets the
+ * state. The page flips `data-hydrated` once mounted — wait on that, not on a timeout.
+ */
+async function openForms(page: import("@playwright/test").Page): Promise<void> {
   await page.goto("/forms");
+  await expect(page.locator("[data-hydrated='true']")).toBeAttached();
+}
+
+test("submit is disabled on a pristine form and enabled once edited", async ({ page }) => {
+  await openForms(page);
 
   const submit = page.getByRole("button", { name: "Submit" });
   await expect(submit).toBeDisabled();
@@ -24,7 +34,7 @@ test("submit is disabled on a pristine form and enabled once edited", async ({ p
 });
 
 test("blurring the name trims it — value and live data both settle to the trimmed string", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   const name = page.getByLabel("Name");
   await name.fill("  Jane  ");
@@ -37,7 +47,7 @@ test("blurring the name trims it — value and live data both settle to the trim
 });
 
 test("an invalid email shows its message on blur and clears when fixed", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   const email = page.getByLabel("Email");
   await email.fill("not-an-email");
@@ -50,7 +60,7 @@ test("an invalid email shows its message on blur and clears when fixed", async (
 });
 
 test("an error in the nested address group flips the parent status badge to Error", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   // City is required and lives in the child group; touching and leaving it empty must
   // surface as the whole form's status, not just the child's.
@@ -62,7 +72,7 @@ test("an error in the nested address group flips the parent status badge to Erro
 });
 
 test("Patch example data fills every field including the nested group and reads dirty", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   await page.getByRole("button", { name: "Patch example data" }).click();
 
@@ -80,7 +90,7 @@ test("Patch example data fills every field including the nested group and reads 
 });
 
 test("submit shows the pending state, then reveals the submitted payload", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   await page.getByLabel("Name").fill("Jane");
   await page.getByLabel("Email").fill("jane@example.com");
@@ -99,7 +109,7 @@ test("submit shows the pending state, then reveals the submitted payload", async
 });
 
 test("Reset returns fields, status, and live data to pristine", async ({ page }) => {
-  await page.goto("/forms");
+  await openForms(page);
 
   await page.getByLabel("Name").fill("Jane");
   await expect(page.getByText("Dirty", { exact: true })).toBeVisible();
