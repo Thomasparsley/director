@@ -7,7 +7,7 @@ import type { IdentityUser } from "../types/user";
 import { noopIdentityLogger } from "../utils/logger";
 
 import { passThroughCrossTab } from "./crossTabExchange";
-import type { CrossTabExchange } from "./crossTabExchange";
+import type { CrossTabExchange, PeerView } from "./crossTabExchange";
 import { classifyFetchUser } from "./fetchUserOutcome";
 import type { useSessionStore } from "./store";
 import { FetchUserOutcomes, SessionExpiredReasons, SessionRecoveryOutcomes, SessionStatuses } from "./types";
@@ -170,39 +170,6 @@ export function createIdentitySession({
     return { success: true, value: { status: "OK" } };
   }
 
-  async function refreshAccessToken(): Promise<void> {
-    await crossTab.runExclusive(async (peer) => {
-      if (peer.refreshedByPeer()) {
-        // A sibling tab spent the refresh token while this one queued; the jar already holds
-        // the new expiry. Sending a request would rotate the token a second time.
-        store.adoptSharedExpiry();
-        logger.debug("Access token already refreshed by another tab");
-        return;
-      }
-
-      const result = await api.sendRefreshAccessTokenRequest();
-      if (!result.success) {
-        if (result.error === RefreshErrorResults.Unauthorized) {
-          // The session is dead server-side and cannot self-renew. Drop the token
-          // and mark the session `expired` (keeping the user for a re-login
-          // prefill) rather than silently going anonymous — the token lifecycle
-          // observes the cleared token and surfaces the re-login dialog.
-          logger.warn("Access token refresh rejected as unauthorized, session expired");
-          store.clearToken();
-          store.setExpired(SessionExpiredReasons.RefreshRejected);
-          return;
-        }
-
-        logger.error("Failed to refresh access token", result.error);
-        // Transient failure — throw so the refresh loop's retry/backoff engages.
-        throw new TokenRefreshFailedError(result.error);
-      }
-
-      store.applyExpiry(result.value.refreshAfter);
-      logger.debug("Access token refreshed");
-    });
-  }
-
   /** Best-effort server-side revoke; never rejects. */
   async function sendLogout(): Promise<void> {
     try {
@@ -210,6 +177,101 @@ export function createIdentitySession({
     }
     catch (error) {
       logger.warn("Logout request failed", error);
+    }
+  }
+
+  /**
+   * What one trip through the lock came to. `Retry` is the only one that asks for another trip.
+   * `Rejected` carries the refusal so a caller can tell a `Stale` one (the server was told to
+   * drop its cookies) from a `Missing` one (nothing is known to be wrong with the session).
+   */
+  type ExchangeOutcome
+    = | { readonly status: "Adopted" }
+      | { readonly status: "Refreshed" }
+      | { readonly status: "Rejected", readonly refusal: RefreshErrorResults }
+      | { readonly status: "Failed", readonly error: RefreshErrorResults }
+      | { readonly status: "Retry" };
+
+  /**
+   * One exchange, run while holding the lock. On the `final` attempt a refusal is an answer; before
+   * it, `Stale` and `Missing` ask for one more try. A `Stale` that ends the exchange awaits the
+   * logout request here, still inside the lock, so the server deletes the dead `Domain=` cookie
+   * before anything (a re-login in another tab) can set new ones. A `Missing` never logs out.
+   */
+  async function exchangeOnce(
+    peer: PeerView,
+    peerHelped: (peer: PeerView) => boolean,
+    final: boolean,
+  ): Promise<ExchangeOutcome> {
+    if (peerHelped(peer)) {
+      // A sibling tab spent the refresh token while this one queued; the jar already holds
+      // the new expiry. Sending a request would rotate the token a second time.
+      store.adoptSharedExpiry();
+      logger.debug("Session already renewed by another tab");
+      return { status: "Adopted" };
+    }
+
+    const result = await api.sendRefreshAccessTokenRequest();
+    if (result.success) {
+      store.applyExpiry(result.value.refreshAfter);
+      return { status: "Refreshed" };
+    }
+
+    switch (result.error) {
+      case RefreshErrorResults.Stale:
+      case RefreshErrorResults.Missing:
+        if (!final) {
+          logger.debug(`Token refresh refused (${result.error}); retrying once`);
+          return { status: "Retry" };
+        }
+        if (result.error === RefreshErrorResults.Stale) {
+          await sendLogout();
+        }
+        return { status: "Rejected", refusal: result.error };
+      case RefreshErrorResults.Unauthorized:
+        return { status: "Rejected", refusal: result.error };
+      default:
+        return { status: "Failed", error: result.error };
+    }
+  }
+
+  /**
+   * Runs `exchangeOnce` as the profile's only exchange and, after a `Stale` or `Missing` refusal,
+   * once more. The retry takes the lock again as a separate call (`runExclusive` is not
+   * re-entrant) so tabs queued behind this one get their turn in between; if one of them renewed
+   * the token meanwhile, the retry adopts instead of sending.
+   */
+  async function exchange(peerHelped: (peer: PeerView) => boolean): Promise<ExchangeOutcome> {
+    const first = await crossTab.runExclusive(peer => exchangeOnce(peer, peerHelped, false));
+    if (first.status !== "Retry") {
+      return first;
+    }
+    return crossTab.runExclusive(peer => exchangeOnce(peer, peerHelped, true));
+  }
+
+  async function refreshAccessToken(): Promise<void> {
+    const outcome = await exchange(peer => peer.refreshedByPeer());
+
+    switch (outcome.status) {
+      case "Adopted":
+      case "Retry":
+        return;
+      case "Refreshed":
+        logger.debug("Access token refreshed");
+        return;
+      case "Rejected":
+        // The session is dead server-side and cannot self-renew. Drop the token
+        // and mark the session `expired` (keeping the user for a re-login
+        // prefill) rather than silently going anonymous — the token lifecycle
+        // observes the cleared token and surfaces the re-login dialog.
+        logger.warn(`Access token refresh rejected (${outcome.refusal}), session expired`);
+        store.clearToken();
+        store.setExpired(SessionExpiredReasons.RefreshRejected);
+        return;
+      case "Failed":
+        logger.error("Failed to refresh access token", outcome.error);
+        // Transient failure — throw so the refresh loop's retry/backoff engages.
+        throw new TokenRefreshFailedError(outcome.error);
     }
   }
 
@@ -264,28 +326,26 @@ export function createIdentitySession({
   async function recoverFromRefreshToken(): Promise<SessionRecoveryOutcome> {
     logger.debug("No access token but a refresh cookie is present; recovering the session");
 
-    return crossTab.runExclusive(async (peer): Promise<SessionRecoveryOutcome> => {
-      if (peer.recoveredByPeer()) {
-        // Another tab traded the refresh token while this one queued (or the access cookie
-        // reappeared): a usable token is in the jar already, so there is nothing to send.
-        store.adoptSharedExpiry();
-        logger.debug("Session already recovered by another tab");
+    const outcome = await exchange(peer => peer.recoveredByPeer());
+
+    switch (outcome.status) {
+      case "Adopted":
+      case "Refreshed":
+        // Adopted: another tab traded the refresh token while this one queued (or the access
+        // cookie reappeared), so a usable token is in the jar and nothing was sent.
         return SessionRecoveryOutcomes.Recovered;
-      }
-
-      const result = await api.sendRefreshAccessTokenRequest();
-      if (!result.success) {
-        if (result.error === RefreshErrorResults.Unauthorized) {
-          logger.log("Session recovery from the refresh token was rejected");
-          return SessionRecoveryOutcomes.Rejected;
+      case "Rejected":
+        logger.log("Session recovery from the refresh token was rejected");
+        if (outcome.refusal === RefreshErrorResults.Stale) {
+          store.clearToken();
         }
-        logger.warn("Could not reach the server to recover the session", result.error);
+        return SessionRecoveryOutcomes.Rejected;
+      case "Failed":
+        logger.warn("Could not reach the server to recover the session", outcome.error);
         return SessionRecoveryOutcomes.Unreachable;
-      }
-
-      store.applyExpiry(result.value.refreshAfter);
-      return SessionRecoveryOutcomes.Recovered;
-    });
+      case "Retry":
+        return SessionRecoveryOutcomes.Unreachable;
+    }
   }
 
   async function runBootstrap(

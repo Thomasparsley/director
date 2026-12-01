@@ -226,3 +226,63 @@ describe("makeIdentityApiClient sendLogoutRequest", () => {
     expect(fetcher).toHaveBeenCalledWith(`${baseUrl}/logout`, { method: "post" });
   });
 });
+
+describe("makeIdentityApiClient refreshRefusals", () => {
+  const refreshRefusals = { stale: "refresh_token_stale", missing: "refresh_token_missing" };
+
+  function makeSplitClient(response: Response, options: Partial<NonNullable<Parameters<typeof makeIdentityApiClient>[1]>> = {}) {
+    const fetcher = vi.fn().mockResolvedValueOnce(response);
+    return makeIdentityApiClient(baseUrl, { fetcher, refreshRefusals, ...options });
+  }
+
+  it("maps the stale code of a problem-details body to Stale", async () => {
+    const api = makeSplitClient(jsonResponse({ title: "Unauthorized", code: "refresh_token_stale" }, 401));
+
+    expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Stale });
+  });
+
+  it("maps the missing code to Missing", async () => {
+    const api = makeSplitClient(jsonResponse({ code: "refresh_token_missing" }, 401));
+
+    expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Missing });
+  });
+
+  it("keeps an unknown code Unauthorized", async () => {
+    const api = makeSplitClient(jsonResponse({ code: "something_else" }, 401));
+
+    expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Unauthorized });
+  });
+
+  it("keeps a body with no code, an unparseable body and a non-string code Unauthorized", async () => {
+    for (const response of [jsonResponse({ title: "Unauthorized" }, 401), new Response("nope", { status: 401 }), jsonResponse({ code: 7 }, 401)]) {
+      const api = makeSplitClient(response);
+
+      expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Unauthorized });
+    }
+  });
+
+  it("reads the code with a custom readCode", async () => {
+    const api = makeSplitClient(jsonResponse({ error: { kind: "refresh_token_stale" } }, 401), {
+      refreshRefusals: {
+        ...refreshRefusals,
+        readCode: body => (body as { error?: { kind?: string } } | null)?.error?.kind,
+      },
+    });
+
+    expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Stale });
+  });
+
+  it("leaves a 200 and a 500 alone", async () => {
+    const ok = makeSplitClient(jsonResponse({ refreshAfter: "2026-07-28T11:00:00Z" }, 200));
+    const broken = makeSplitClient(jsonResponse({ code: "refresh_token_stale" }, 500));
+
+    expect(await ok.sendRefreshAccessTokenRequest()).toEqual({ success: true, value: { refreshAfter: "2026-07-28T11:00:00Z" } });
+    expect(await broken.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.FailedToRefresh });
+  });
+
+  it("without the option, a stale code is still Unauthorized", async () => {
+    const { api } = makeClient(jsonResponse({ code: "refresh_token_stale" }, 401));
+
+    expect(await api.sendRefreshAccessTokenRequest()).toEqual({ success: false, error: RefreshErrorResults.Unauthorized });
+  });
+});

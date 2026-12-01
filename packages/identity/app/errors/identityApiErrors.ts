@@ -8,7 +8,18 @@ import type { RateLimitScope } from "../api/rateLimit";
 export const RefreshErrorResults = {
   FailedToSendRequest: "FailedToSendRequest",
   FailedToRefresh: "FailedToRefresh",
+  /** The session is dead server-side. Without `refreshRefusals`, every 401 reads as this. */
   Unauthorized: "Unauthorized",
+  /**
+   * The refresh cookie matched no session: this request could not be matched, but nothing was
+   * deleted and a sibling tab may have just rotated the token. Only with `refreshRefusals`.
+   */
+  Stale: "Stale",
+  /**
+   * The browser left the refresh cookie off the request (a known WebKit bug). Nothing is wrong
+   * with the session itself. Only with `refreshRefusals`.
+   */
+  Missing: "Missing",
 } as const;
 
 export type RefreshErrorResults = typeof RefreshErrorResults[keyof typeof RefreshErrorResults];
