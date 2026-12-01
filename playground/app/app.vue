@@ -43,6 +43,7 @@ const sections: Array<DNavigationSection> = [
           { label: "Filters", icon: Filter, to: "/filters" },
           { label: "Dialogs", icon: SquareStack, to: "/dialogs" },
           { label: "Identity", icon: KeyRound, to: "/identity" },
+          { label: "Bearer", icon: KeyRound, to: "/bearer" },
           { label: "GraphQL", icon: Share2, to: "/gql" },
           { label: "Web", icon: House, to: "/web" },
         ],

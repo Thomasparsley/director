@@ -1,7 +1,10 @@
-import { parseBooleanCookie } from "#layers/director-identity/app/core/cookieValue";
-import { defaultIdentityCookieNames } from "#layers/director-identity/app/config";
-import { LoginErrorResults, RefreshErrorResults } from "#layers/director-identity/app/errors/identityApiErrors";
-import type { IdentityApi } from "#layers/director-identity/app/types/identityApi";
+import { resolveIdentityOptions } from "#layers/director-identity/app/kit/config";
+import { LoginErrorResults, RefreshErrorResults } from "#layers/director-identity/app/kit/errors";
+import type { IdentityApi } from "#layers/director-identity/app/kit/transport";
+
+// The marker cookie names the instance reads, taken from the same resolver the plugin runs, so
+// the mock (which plays the server and writes them) cannot drift from the layer.
+const cookieNames = resolveIdentityOptions({ api: {} as IdentityApi }).cookies;
 
 /**
  * An in-browser fake of an identity backend so the playground can demo the layer
@@ -60,7 +63,7 @@ function readCookie(name: string): string | undefined {
 }
 
 function hasSession(): boolean {
-  return parseBooleanCookie(readCookie(defaultIdentityCookieNames.hasAccessToken));
+  return readCookie(cookieNames.hasAccessToken) === "true";
 }
 
 function writeMarkerCookies(present: boolean): void {
@@ -68,11 +71,11 @@ function writeMarkerCookies(present: boolean): void {
     return;
   }
   const attributes = present ? "path=/" : "path=/; max-age=0";
-  document.cookie = `${defaultIdentityCookieNames.hasAccessToken}=true; ${attributes}`;
-  document.cookie = `${defaultIdentityCookieNames.hasRefreshToken}=true; ${attributes}`;
+  document.cookie = `${cookieNames.hasAccessToken}=true; ${attributes}`;
+  document.cookie = `${cookieNames.hasRefreshToken}=true; ${attributes}`;
   // The expiry the real server also publishes (epoch ms), so the demo and the E2E run exercise
   // the expiry-cookie path instead of the refreshAfter fallback.
-  document.cookie = `${defaultIdentityCookieNames.accessTokenExpiry}=${Date.now() + TOKEN_LIFETIME_MS}; ${attributes}`;
+  document.cookie = `${cookieNames.accessTokenExpiry}=${Date.now() + TOKEN_LIFETIME_MS}; ${attributes}`;
 }
 
 export function makeIdentityMockApi(): IdentityApi {

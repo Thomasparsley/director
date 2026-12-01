@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-import { useIdentity } from "#layers/director-identity/app/composables/useIdentity";
-import { buildLoginCredentials } from "#layers/director-identity/app/core/credentials";
-import { PasskeyErrorResults } from "#layers/director-identity/app/errors/passkeyErrors";
+import { PasskeyErrorResults } from "#layers/director-identity/app/kit/errors";
+import { useIdentity } from "#layers/director-identity/app/kit/nuxt";
 
 import { usePlaygroundPasskey } from "../composables/usePlaygroundPasskey";
 
@@ -24,7 +23,11 @@ async function signIn() {
   error.value = null;
   busy.value = true;
   try {
-    const result = await identity.login(buildLoginCredentials(username.value, password.value));
+    const result = await identity.login(
+      username.value.includes("@")
+        ? { email: username.value, password: password.value }
+        : { username: username.value, password: password.value },
+    );
     if (!result.success) {
       error.value = "Login failed — the mock backend accepts demo / demo.";
     }
