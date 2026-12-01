@@ -45,4 +45,19 @@ describe("resolveIdentityOptionsFromAppConfig", () => {
     expect(options.timing.idleAfterMs).toBe(1_000);
     expect(options.cookies.hasAccessToken).toBe("my_acc");
   });
+
+  it("stamps the instance name onto the resolved options, over any `identity.name`", () => {
+    resetNuxtAppStub({ identity: { api: makeApi(), name: "fromConfig" } });
+
+    expect(resolveIdentityOptionsFromAppConfig("bearer").name).toBe("bearer");
+    expect(resolveIdentityOptionsFromAppConfig("bearer").crossTab.lockName).toContain("bearer");
+  });
+
+  it("with no name argument keeps `identity.name`, else the default name", () => {
+    resetNuxtAppStub({ identity: { api: makeApi(), name: "fromConfig" } });
+    expect(resolveIdentityOptionsFromAppConfig().name).toBe("fromConfig");
+
+    resetNuxtAppStub({ identity: { api: makeApi() } });
+    expect(resolveIdentityOptionsFromAppConfig().name).toBe("identity");
+  });
 });

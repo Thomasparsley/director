@@ -11,6 +11,17 @@ export default defineConfig({
       name: "identity:import-meta-dev",
       transform: code => (code.includes("import.meta.dev") ? code.replaceAll("import.meta.dev", "true") : null),
     },
+    {
+      // Likewise `import.meta.server`, undefined under bare Vitest (so every spec runs as the
+      // client). A spec that wants the server render sets `globalThis.__identityTestServer`
+      // (test/renderSide.ts); nothing else changes, and `import.meta.client` stays undefined.
+      name: "identity:import-meta-server",
+      transform: code => (
+        code.includes("import.meta.server")
+          ? code.replaceAll("import.meta.server", "(globalThis.__identityTestServer === true)")
+          : null
+      ),
+    },
   ],
 
   resolve: {

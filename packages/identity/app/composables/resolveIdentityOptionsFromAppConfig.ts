@@ -26,8 +26,15 @@ import { IdentityNotConfiguredError } from "../errors/identityError";
  *
  * Throws {@link IdentityNotConfiguredError} when `identity.api` is not set. The values come
  * back as the objects the app wrote, not as the reactive proxies Nuxt wraps app config in.
+ *
+ * `name` is the instance the options are for. It is stamped onto the result (over any
+ * `identity.name`), so the store, the cookie jar and the provide key built from it line up with
+ * the instance a plugin registers. There is one `identity` entry in app config: a second instance
+ * that reads it shares its `api` and cookie names, which is the collision the dev warning in
+ * `createNuxtSessionStore` reports. Give a named instance its own options instead
+ * (`defineIdentityPlugin(options, { instanceName })`).
  */
-export function resolveIdentityOptionsFromAppConfig(): ResolvedIdentityOptions {
+export function resolveIdentityOptionsFromAppConfig(name?: string): ResolvedIdentityOptions {
   const input = (useAppConfig() as { identity?: Partial<IdentityOptions> }).identity;
   if (!input?.api) {
     throw new IdentityNotConfiguredError(
@@ -39,6 +46,7 @@ export function resolveIdentityOptionsFromAppConfig(): ResolvedIdentityOptions {
 
   return resolveIdentityOptions({
     ...input,
+    ...(name === undefined ? {} : { name }),
     api: toRaw(input.api),
     challengeApi: input.challengeApi && toRaw(input.challengeApi),
     passkeyApi: input.passkeyApi && toRaw(input.passkeyApi),

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -104,6 +104,7 @@ describe("the store contract (tier 0)", () => {
     "session/identityInstance.ts",
     "session/keepAliveHost.ts",
     "session/reloginCoordinator.ts",
+    "session/bootstrapPolicy.ts",
   ];
 
   it.each(tierZero)("%s imports no Nuxt, directly or through what it imports", (entry) => {
@@ -164,5 +165,44 @@ describe("the assembly seams (K3)", () => {
         "composables/useIdentityRelogin.ts",
       ]),
     );
+  });
+});
+
+describe("the app owns its plugin (K5)", () => {
+  const files = sourceFiles(appDir);
+  const packageRoot = resolve(appDir, "..");
+  const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as { files: string[] };
+
+  it("the layer has no app/plugins directory, so nothing registers itself", () => {
+    expect(existsSync(join(appDir, "plugins"))).toBe(false);
+    expect(files.map(file => relative(appDir, file)).filter(file => file.startsWith("plugins/"))).toEqual([]);
+  });
+
+  it("package.json `files` ships nothing from app/plugins/", () => {
+    const shipped = manifest.files.filter(entry => !entry.startsWith("!"));
+
+    // `app` is shipped as a whole directory, so the guarantee is that the directory is gone.
+    expect(shipped).toContain("app");
+    expect(shipped.filter(entry => /plugins/.test(entry))).toEqual([]);
+    expect(existsSync(join(packageRoot, "app/plugins"))).toBe(false);
+  });
+
+  it("nuxt.config.ts registers no plugin and no addPlugin call exists in the layer", () => {
+    expect(readFileSync(join(packageRoot, "nuxt.config.ts"), "utf8")).not.toMatch(/\bplugins\b|addPlugin/);
+    expect(files.filter(file => /addPlugin/.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
+  it("defineNuxtPlugin is called in exactly one place, the app-facing defineIdentityPlugin", () => {
+    const callers = files
+      .filter(file => /defineNuxtPlugin\(/.test(readFileSync(file, "utf8")))
+      .map(file => relative(appDir, file));
+
+    expect(callers).toEqual(["composables/defineIdentityPlugin.ts"]);
+  });
+
+  it("the bootstrap policy imports only from session/ and only relatively", () => {
+    const specifiers = importsOf(join(appDir, "session/bootstrapPolicy.ts"));
+
+    expect(specifiers.every(specifier => specifier.startsWith("./") || specifier === "vue")).toBe(true);
   });
 });

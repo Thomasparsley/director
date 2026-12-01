@@ -10,6 +10,7 @@ import type { SessionState } from "../session/types";
 import type { IdentityUser } from "../types/user";
 
 import { createNuxtCookieJar } from "./createNuxtCookieJar";
+import { warnOnSharedCookieNames } from "./warnOnSharedCookieNames";
 
 export interface CreateNuxtSessionStoreOptions {
   /** The marker cookies to read. The store never reaches for app config itself. */
@@ -27,12 +28,16 @@ export interface CreateNuxtSessionStoreOptions {
  * `useState` (so they travel in the SSR payload) and presence is read from the marker cookies
  * through the Nuxt cookie jar. Every other identity composable is a thin view over this store,
  * so there is exactly one writer of session state.
+ *
+ * In dev it warns when another instance on the same Nuxt app already reads one of these cookie
+ * names (see `warnOnSharedCookieNames`).
  */
 export function createNuxtSessionStore<TUser = IdentityUser>({
   cookieNames,
   name,
 }: CreateNuxtSessionStoreOptions): IdentitySessionStore<TUser> {
   const keys = identityKeys(name);
+  warnOnSharedCookieNames(name, cookieNames);
   return createIdentitySessionStore<TUser>({
     state: createSessionState<TUser>(useState<SessionState<TUser>>(keys.stateKey, createInitialSessionState)),
     tokens: createCookieMarkerTokens({ names: cookieNames, jar: createNuxtCookieJar({ name }) }),
