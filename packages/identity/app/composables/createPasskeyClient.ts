@@ -1,6 +1,6 @@
 import { PasskeyErrorResults } from "../errors/passkeyErrors";
 import type { PasskeyResult } from "../errors/passkeyErrors";
-import type { useSessionStore } from "../session/store";
+import type { IdentitySessionStore } from "../session/storeContract";
 import type { IdentityPasskeyApi, PasskeyAssertionResponse, PasskeyCeremony } from "../types/passkeyApi";
 import type { IdentityLogger } from "../utils/logger";
 
@@ -18,7 +18,7 @@ export interface CreatePasskeyClientOptions {
   passkeyCeremony: PasskeyCeremony | undefined
   logger: IdentityLogger
   /** Only `applyExpiry` is used. */
-  store: Pick<ReturnType<typeof useSessionStore>, "applyExpiry">
+  store: Pick<IdentitySessionStore, "applyExpiry">
   /** Only `authenticate` is used. */
   auth: Pick<IdentitySession, "authenticate">
 }

@@ -1,12 +1,12 @@
 import { defineNuxtPlugin } from "#app";
 
+import { createNuxtSessionStore } from "../composables/createNuxtSessionStore";
 import { resolveIdentityOptionsFromAppConfig } from "../composables/resolveIdentityOptionsFromAppConfig";
 import { useIdentityInstance } from "../composables/useIdentity";
 import type { IdentityInstance } from "../composables/useIdentity";
 import { IdentityNotConfiguredError } from "../errors/identityError";
 import type { ResolvedIdentityOptions } from "../config";
 import { planSsrSession, SessionBootstrapPlans } from "../session/bootstrapPlan";
-import { useSessionStore } from "../session/store";
 import { SessionStatuses } from "../session/types";
 
 /**
@@ -46,7 +46,7 @@ export default defineNuxtPlugin({
       // the hydration payload already reflect the real login state. Blocking is
       // correct here — the server must settle before it renders. The store's shared
       // cookie refs read the incoming request's cookie header.
-      const store = useSessionStore({ cookieNames: options.cookies });
+      const store = createNuxtSessionStore({ cookieNames: options.cookies });
       const hasToken = store.hasAccessToken.value;
       const hasRefreshToken = store.hasRefreshToken.value;
 

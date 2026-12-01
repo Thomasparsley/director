@@ -9,7 +9,7 @@ import { noopIdentityLogger } from "../utils/logger";
 import { passThroughCrossTab } from "./crossTabExchange";
 import type { CrossTabExchange, PeerView } from "./crossTabExchange";
 import { classifyFetchUser } from "./fetchUserOutcome";
-import type { useSessionStore } from "./store";
+import type { IdentitySessionStore } from "./storeContract";
 import { FetchUserOutcomes, SessionExpiredReasons, SessionRecoveryOutcomes, SessionStatuses } from "./types";
 import type { FetchUserOutcome, SessionLogger, SessionRecoveryOutcome } from "./types";
 
@@ -19,7 +19,7 @@ export type LoginOutcome
     | { readonly status: "MFA_REQUIRED", readonly challengeId: string, readonly mfaType: string };
 
 export interface SessionServiceDeps {
-  store: ReturnType<typeof useSessionStore>
+  store: IdentitySessionStore
   api: IdentityTokenApi
   /**
    * Fetches the currently-authenticated user (the `me` call). Injected so the

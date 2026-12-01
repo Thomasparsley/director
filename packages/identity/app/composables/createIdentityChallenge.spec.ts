@@ -5,7 +5,7 @@ import { defaultIdentityCookieNames } from "../config";
 import { ChallengeErrors, LoginErrorResults } from "../errors/identityApiErrors";
 import type { ChallengeError } from "../errors/identityApiErrors";
 import type { IdentityApi, IdentityChallengeApi } from "../types/identityApi";
-import { useSessionStore } from "../session/store";
+import { createNuxtSessionStore } from "./createNuxtSessionStore";
 import type { IdentityUser } from "../types/user";
 import { noopIdentityLogger } from "../utils/logger";
 
@@ -34,7 +34,7 @@ function makeChallengeApi(error: ChallengeError): IdentityChallengeApi {
 
 function buildChallenge(api: IdentityChallengeApi, identityApi: IdentityApi = makeApi()) {
   resetNuxtAppStub();
-  const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+  const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
   const auth = useIdentityAuthentication({
     api: identityApi,
     logger: noopIdentityLogger,
@@ -201,7 +201,7 @@ describe("createIdentityChallenge dependencies", () => {
     const challengeApi = makeChallengeApi(ChallengeErrors.invalidCode(1));
     const logger = { log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
     resetNuxtAppStub();
-    const store = useSessionStore({ cookieNames: defaultIdentityCookieNames });
+    const store = createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames });
     const auth = useIdentityAuthentication({
       api: makeApi(),
       logger: noopIdentityLogger,

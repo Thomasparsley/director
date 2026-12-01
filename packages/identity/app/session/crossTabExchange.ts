@@ -11,19 +11,17 @@
  * carries the result. Locks do not cross origins: `example.com` and `www.example.com` serialise
  * separately, and so do their cookies' owners.
  *
- * Tier 0: no Vue, no Nuxt, no store. Everything it touches is passed in.
+ * Tier 0: no Vue, no Nuxt, no store. Everything it touches is passed in: a store hands it
+ * `syncTokens` as `reloadTokens` and `readAccessToken` as is.
  */
+import type { AccessTokenView } from "./storeContract";
 
 /** The slice of `navigator.locks` this module needs. A FIFO promise queue satisfies it. */
 export interface LockManagerLike {
   request: <T>(name: string, callback: () => Promise<T>) => Promise<T>
 }
 
-/** What the jar said about the access token at one moment. */
-export interface AccessTokenView {
-  readonly present: boolean
-  readonly expiresAtMs: number | null
-}
+export type { AccessTokenView };
 
 /** Handed to the work that runs inside the lock; both questions re-read the jar. */
 export interface PeerView {

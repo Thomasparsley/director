@@ -5,7 +5,7 @@ import { useNuxtApp } from "#app";
 
 import { IdentityInstanceMissingError } from "../errors/identityError";
 import { createAuthRecovery } from "../session/authRecovery";
-import { useSessionStore } from "../session/store";
+import { createNuxtSessionStore } from "./createNuxtSessionStore";
 import { SessionExpiredReasons, SessionStatuses } from "../session/types";
 import type { SessionExpiredReason } from "../session/types";
 import type { ResolvedIdentityOptions } from "../config";
@@ -59,7 +59,7 @@ export function useIdentityInstance(options: ResolvedIdentityOptions) {
     );
   }
 
-  const sessionStore = useSessionStore({ cookieNames: options.cookies });
+  const sessionStore = createNuxtSessionStore({ cookieNames: options.cookies });
   const { isAuthorized, user } = sessionStore;
   const auth = useIdentityAuthentication({
     api: options.api,

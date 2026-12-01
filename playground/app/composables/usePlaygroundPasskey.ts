@@ -1,7 +1,7 @@
 import { createPasskeyClient } from "#layers/director-identity/app/composables/createPasskeyClient";
+import { createNuxtSessionStore } from "#layers/director-identity/app/composables/createNuxtSessionStore";
 import { resolveIdentityOptionsFromAppConfig } from "#layers/director-identity/app/composables/resolveIdentityOptionsFromAppConfig";
 import { useIdentityAuthentication } from "#layers/director-identity/app/composables/useIdentityAuthentication";
-import { useSessionStore } from "#layers/director-identity/app/session/store";
 
 /**
  * The playground's passkey client. The layer no longer reads its configuration on a
@@ -11,7 +11,7 @@ import { useSessionStore } from "#layers/director-identity/app/session/store";
  */
 export function usePlaygroundPasskey() {
   const options = resolveIdentityOptionsFromAppConfig();
-  const store = useSessionStore({ cookieNames: options.cookies });
+  const store = createNuxtSessionStore({ cookieNames: options.cookies });
   const auth = useIdentityAuthentication({
     api: options.api,
     logger: options.logger("Identity:Auth"),

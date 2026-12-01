@@ -4,7 +4,7 @@ import { cookieSeeds, resetNuxtAppStub, useNuxtApp } from "../../test/nuxtApp";
 import { IdentityInstanceMissingError } from "../errors/identityError";
 import { defaultIdentityCookieNames, resolveIdentityOptions } from "../config";
 import type { ResolvedIdentityOptions } from "../config";
-import { useSessionStore } from "../session/store";
+import { createNuxtSessionStore } from "./createNuxtSessionStore";
 import { SessionStatuses } from "../session/types";
 import type { IdentityApi } from "../types/identityApi";
 import type { IdentityUser } from "../types/user";
@@ -70,12 +70,12 @@ describe("the identity instance", () => {
   });
 
   it.each([
-    ["anonymous", (store: ReturnType<typeof useSessionStore>) => store.setAnonymous()],
-    ["authenticated", (store: ReturnType<typeof useSessionStore>) => store.setAuthenticated(aUser)],
+    ["anonymous", (store: ReturnType<typeof createNuxtSessionStore>) => store.setAnonymous()],
+    ["authenticated", (store: ReturnType<typeof createNuxtSessionStore>) => store.setAuthenticated(aUser)],
   ])("settles once the machine reaches %s", (_name, settle) => {
     withApi();
     const identity = useIdentityInstance(options);
-    settle(useSessionStore({ cookieNames: defaultIdentityCookieNames }));
+    settle(createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames }));
 
     expect(identity.viewer.isSessionSettled.value).toBe(true);
   });
@@ -90,7 +90,7 @@ describe("the identity instance", () => {
   it("surfaces why the session expired, beside the status", () => {
     withApi();
     const identity = useIdentityInstance(options);
-    useSessionStore({ cookieNames: defaultIdentityCookieNames }).setExpired("refresh-rejected");
+    createNuxtSessionStore({ cookieNames: defaultIdentityCookieNames }).setExpired("refresh-rejected");
 
     expect(identity.session.status.value).toBe(SessionStatuses.Expired);
     expect(identity.session.expiredReason.value).toBe("refresh-rejected");
